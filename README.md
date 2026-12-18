@@ -1,4 +1,4 @@
-# AI Architect Lab
+# AI Lab
 
 Four Node.js demos share a model adapter. Choose a local model or a hosted API in one configuration file. The admissions demos also work offline.
 
