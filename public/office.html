@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shea University | Admissions Office</title>
+<link rel="stylesheet" href="/admissions.css">
+<link rel="stylesheet" href="/office.css">
+<script type="module" src="/office.js"></script>
+</head>
+<body>
+<header><nav><strong>Shea University</strong><a href="/admissions">Applicant portal ↗</a></nav></header>
+<div class="hero"><div><small>ADMISSIONS OFFICE &nbsp; / &nbsp; FALL 2027</small>
+<h1>Transcript review</h1><p>Check course records and resolve missing details.</p></div></div>
+<main>
+<aside>
+<div class="bar"><h2>Review queue</h2><button id="reload">Refresh</button></div>
+<p class="note" id="scope"></p>
+<button id="login">Staff sign in ↗</button>
+<button id="next">Next unreviewed →</button><div id="queue"></div>
+</aside>
+<section>
+<p id="notice" role="status">Loading submissions…</p>
+<div id="report" hidden>
+<div class="bar"><h2 id="school"></h2><span id="mode"></span></div>
+<p class="note" id="summary"></p>
+<div class="date"><b id="heading"></b><ul id="checks"></ul><button id="draft">Draft applicant email ↗</button></div>
+<div class="bar"><h3>Course record</h3><button id="source">Show original</button></div>
+<pre hidden id="original"></pre>
+<div class="scroll"><table><thead><tr><th>Term</th><th>Course</th><th>Grade</th><th>Credits</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Select a course to see its source excerpt. Verify all entries before closing a review. These checks do not determine admission.</p>
+<div class="actions"><button id="return">Reset status</button><button id="flag">Flag for follow-up</button><button id="complete">Mark reviewed</button></div>
+</div>
+</section>
+</main>
+<footer>Shea University &nbsp;·&nbsp; Fictional records only. Live extraction sends the selected document to the configured AI provider.</footer>
+<dialog><h2>Staff sign in</h2><p>Enter the office key configured on this server.</p>
+<form><input type="password" autocomplete="off" aria-label="Office key" required><button>Enter</button></form>
+<button id="cancel">Cancel</button></dialog>
+<dialog id="mail" aria-labelledby="email-title">
+<div class="bar"><h2 id="email-title">Applicant follow-up</h2><button id="dismiss">Close ×</button></div>
+<p id="record-name"></p>
+<div id="pick">
+<h3>Confirm missing information</h3>
+<p class="note">Check the original transcript first. Select only the items the applicant needs to provide.</p>
+<div id="items"></div>
+<label>Other missing information<input id="other" maxlength="180" placeholder="e.g. Spring 2026 course list"></label>
+<button class="primary" id="generate" disabled>Draft email</button>
+</div>
+<div id="edit" hidden>
+<button id="back">← Change items</button>
+<p class="note">Review the draft and enter the verified address from the applicant record. Changes stay here until you close this window.</p>
+<label>To<input type="email" id="recipient" placeholder="applicant@example.edu" required autocomplete="off"></label>
+<label>Subject<input id="subject" required maxlength="160"></label>
+<label>Message<textarea id="message" required rows="12"></textarea></label>
+<label class="confirm"><input id="approved" type="checkbox">I verified the recipient and reviewed the entire message.</label>
+<button class="primary" id="handoff" disabled>Open in email app ↗</button>
+<p class="note" id="mail-status" role="status">Nothing is sent here. Send from your email app after a final check.</p>
+</div>
+</dialog>
+</body></html>

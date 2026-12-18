@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf8f3">
+  <meta name="description" content="Create an adventure and decide what happens on every page.">
+  <title>Tiny Worlds — An interactive storybook</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/book.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6a6 6 0 0 0-5-2H3v14h4a6 6 0 0 1 5 2 6 6 0 0 1 5-2h4V4h-4a6 6 0 0 0-5 2Zm0 0v14"/></symbol>
+    <symbol id="sparkles" viewBox="0 0 24 24"><path d="M10 3c0 5-2 7-7 7 5 0 7 2 7 7 0-5 2-7 7-7-5 0-7-2-7-7Zm9 10v6m-3-3h6M19 3v4m-2-2h4"/></symbol>
+    <symbol id="restart-icon" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2.5 8M3 4v6h6"/></symbol>
+    <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13.3A9 9 0 1 1 10.7 3 7 7 0 0 0 21 13.3Z"/></symbol>
+    <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6m-5 4h4m-5-7a6 6 0 1 1 6 0c-.8.5-1 1-1 3m-4 0c0-2-.2-2.5-1-3"/></symbol>
+    <symbol id="pen" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4-.8L21 6l-4-4L4.8 15Z"/></symbol>
+  </svg>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <div class="brand"><span class="brand-icon"><svg class="icon"><use href="#book"/></svg></span><span>Tiny Worlds<span class="brand-period">.</span></span></div>
+      <button class="restart" id="restart" type="button"><svg class="icon"><use href="#restart-icon"/></svg> Restart</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div id="setup">
+      <section class="hero" aria-labelledby="hero-title">
+        <figure class="cover">
+          <img src="/assets/moonlit-wood.jpg" alt="A fox with a lantern discovers a glowing doorway in a moonlit forest." fetchpriority="high">
+          <span class="cover-frame" aria-hidden="true"></span>
+          <figcaption><svg class="icon"><use href="#moon"/></svg> The Moonlit Wood</figcaption>
+        </figure>
+
+        <div class="setup-panel">
+          <p class="eyebrow"><svg class="icon"><use href="#sparkles"/></svg> An interactive storybook</p>
+          <h1 id="hero-title" tabindex="-1">A little world<br> <em>of your own.</em></h1>
+          <p class="intro">Dream up a character and a place. We’ll bring them to life, and you decide what happens next.</p>
+          <form id="setup-form">
+            <label for="character"><svg class="icon"><use href="#person"/></svg> Your character</label>
+            <input id="character" name="character" placeholder="e.g. A curious fox with a tiny lantern" maxlength="240" required>
+            <label for="setting"><svg class="icon"><use href="#pin"/></svg> Your setting</label>
+            <input id="setting" name="setting" placeholder="e.g. A forest that glows after dark" maxlength="240" required>
+            <button class="primary begin" type="submit"><svg class="icon"><use href="#sparkles"/></svg> Begin my story <svg class="icon button-arrow"><use href="#arrow"/></svg></button>
+          </form>
+        </div>
+      </section>
+
+      <section class="starters" aria-labelledby="starters-title">
+        <h2 id="starters-title"><svg class="icon"><use href="#bulb"/></svg> A little inspiration</h2>
+        <div class="starter-grid">
+          <button class="starter fox" type="button" data-starter="fox">
+            <span class="starter-art" aria-hidden="true">🦊</span><span><strong>The Lantern Fox</strong><small>A moonlit forest</small></span><svg class="icon"><use href="#arrow"/></svg>
+          </button>
+          <button class="starter robot" type="button" data-starter="robot">
+            <span class="starter-art" aria-hidden="true">🤖</span><span><strong>The Little Robot</strong><small>A city above the clouds</small></span><svg class="icon"><use href="#arrow"/></svg>
+          </button>
+          <button class="starter whale" type="button" data-starter="whale">
+            <span class="starter-art" aria-hidden="true">🐋</span><span><strong>The Wandering Whale</strong><small>A library beneath the waves</small></span><svg class="icon"><use href="#arrow"/></svg>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <section id="reading" class="reading" aria-labelledby="chapter-title" hidden>
+      <figure class="scene-art"><img id="scene-image" alt=""></figure>
+      <article class="page">
+        <p id="chapter-number" class="eyebrow"></p>
+        <h1 id="chapter-title" tabindex="-1"></h1>
+        <div id="chapter-prose" class="prose"></div>
+      </article>
+      <section class="directions" aria-labelledby="directions-title">
+        <h2 id="directions-title">What happens next?</h2>
+        <div id="choices" class="choices"></div>
+        <form id="idea-form">
+          <label for="idea"><svg class="icon"><use href="#pen"/></svg> Or write your own idea</label>
+          <div class="idea-row">
+            <input id="idea" name="idea" maxlength="400" placeholder="What should your character do next?" required>
+            <button class="primary" type="submit">Continue <svg class="icon"><use href="#arrow"/></svg></button>
+          </div>
+        </form>
+      </section>
+    </section>
+
+    <div id="notice" class="notice" role="alert" hidden><span id="error-message"></span><button id="retry" type="button">Try again <svg class="icon"><use href="#arrow"/></svg></button></div>
+  </main>
+
+  <footer class="site-footer shell"><svg class="icon"><use href="#book"/></svg> AI writes the story. Illustrations depend on the selected provider.</footer>
+
+  <dialog id="loading" aria-labelledby="loading-title" aria-describedby="loading-description">
+    <div class="loading-content">
+      <div class="loading-icon"><svg class="icon"><use href="#sparkles"/></svg></div>
+      <p class="eyebrow" id="loading-step"></p>
+      <h2 id="loading-title"></h2>
+      <p id="loading-description" role="status" aria-live="polite"></p>
+      <button id="cancel" type="button" class="restart">Cancel</button>
+    </div>
+  </dialog>
+</body>
+</html>

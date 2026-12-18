@@ -1,0 +1,36 @@
+main{display:grid;grid-template-columns:minmax(260px,1fr) 2.3fr}
+.hero>div{padding:24px 0}
+h1{font-size:clamp(32px,4vw,44px)}
+#notice:empty{display:none}
+#notice{color:#714717;font-size:15px}
+#queue{margin-top:14px;display:grid;gap:10px}
+#queue button{text-align:left;padding:15px;border:1px solid #dfe4dd;border-radius:12px;font-size:15px;overflow-wrap:anywhere}
+#queue [aria-current=true]{background:#eef5ef;border-color:#287055}
+#queue span{display:block;font-size:13px;margin-top:6px;color:#55675f;font-weight:500}
+#mode{color:#245949;background:#e8f1ea;padding:6px 11px;border-radius:20px;font-size:12px;font-weight:bold;white-space:nowrap}
+ul{padding-left:20px;margin:6px 0;font-size:14px}
+h3{margin:8px 0}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:left}
+td,th{padding:10px 9px;border-bottom:1px solid #e0e6e0;overflow-wrap:anywhere}
+th{font-size:13px;color:#586962;background:#f5f6f3}
+td button{text-align:left;padding:0;text-decoration:underline;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6f4;padding:14px;max-height:290px;overflow:auto;font:14px/1.6 monospace}
+.actions{display:flex;justify-content:flex-end;gap:12px;margin-top:24px;flex-wrap:wrap}
+.actions button,form button{border-radius:9px;padding:11px 14px;width:auto;height:auto;font-size:14px}
+#complete{background:#165748;color:white}
+#flag{border:1px solid #165748}
+#return{margin-right:auto}
+#summary,.date,.bar{overflow-wrap:anywhere}
+@media(max-width:820px){main{grid-template-columns:1fr}#queue{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.bar{flex-wrap:wrap}.hero{background-image:none}}
+#next{display:block;margin-top:10px;border-top:1px solid #dde4df;width:100%;text-align:left;padding-top:14px}
+#draft{margin-top:5px;text-decoration:underline;text-underline-offset:3px}
+#mail{width:min(650px,94%);max-height:92vh}
+#mail label{display:block;font-size:14px;font-weight:600;margin:14px 0}
+#mail input:not([type=checkbox]),#mail textarea{display:block;width:100%;margin-top:6px;border:1px solid #a9bdb4;border-radius:9px;padding:10px 12px;font:400 15px/1.5 DM,sans-serif;color:#163c35;background:white;resize:vertical}
+#mail input[type=checkbox]{accent-color:#165748;flex:none;width:18px;height:18px;margin:2px 0}
+#mail .confirm,#items label{display:flex;align-items:flex-start;gap:10px;overflow-wrap:anywhere;cursor:pointer}
+#items:not(:empty){background:#eef4ef;padding:2px 16px;border-radius:10px}
+#record-name{margin-top:0;color:#51655b}
+#mail .primary{background:#165748;border-radius:9px;padding:12px 16px;color:white}
+#mail .primary:disabled{opacity:.5}

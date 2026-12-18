@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 510 220" width="510" height="220">
+<defs>
+<pattern id="windows" width="32" height="35" patternUnits="userSpaceOnUse">
+<path d="M6 27V8Q13 1 20 8V27ZM13 6V27M6 15H20M3 28H23"/></pattern>
+<g id="pine" fill="#123d37"><path d="M0 0 -15 30 -9 28 -21 51 -13 48 -29 76 -2 71 -2 90 2 90 2 71 29 76 13 48 21 51 9 28 15 30Z"/></g>
+<g id="col"><path d="M0 0h13v4H0zM3 4v57h7V4M0 61h13v5H0z"/></g>
+</defs>
+<circle cx="308" cy="119" r="88" fill="#eec884" opacity=".95"/>
+<g fill="#123d37" stroke="#8ab1a0" stroke-width="1.4" stroke-linejoin="round">
+<path d="M26 96h112m-89-9h53m290-22h95m-77-8h50M141 43h42m-25-7h38"/>
+<path d="M56 144l47-28h296l47 28zM62 144h380v75H62z"/>
+<path fill="url(#windows)" d="M65 144h375v72H65z"/>
+<path d="M226 109V71h48v38M218 71l32-21 32 21zM228 63V53Q250 10 272 53V63M250 32V9l21 6-21 6"/>
+<circle cx="250" cy="87" r="11"/><path d="M250 79v8l6 4"/>
+<path d="M166 215V139h168v76zM154 137l96-42 96 42zM180 132l70-30 70 30zM164 137h172v7H164z"/>
+<circle cx="250" cy="119" r="7"/>
+<use href="#col" x="174" y="144"/><use href="#col" x="200" y="144"/><use href="#col" x="226" y="144"/><use href="#col" x="261" y="144"/><use href="#col" x="287" y="144"/><use href="#col" x="313" y="144"/>
+<path d="M158 215v-5h184v5M148 220v-5h204v5"/>
+<use href="#pine" x="90" y="137"/><use href="#pine" x="53" y="150"/><use href="#pine" x="419" y="136"/><use href="#pine" x="452" y="158"/>
+</g></svg>
