@@ -23,7 +23,7 @@ export function createProvider(env = process.env, send = fetch) {
   if (!url) throw new Error('Set AI_BASE_URL for the chat provider.');
   const endpoint = openai ? url : url.replace(/\/+$/, '') + (ollama ? '/api/chat' : '/chat/completions');
 
-  async function post(payload, signal, task = 'chapter') {
+  async function post(payload, signal, task = 'request') {
     const headers = { 'Content-Type': 'application/json' };
     if (key) headers.Authorization = 'Bearer ' + key;
     const response = await send(endpoint, {
@@ -50,7 +50,7 @@ export function createProvider(env = process.env, send = fetch) {
         throw new AppError('The AI provider returned an incomplete response.');
       }
       return result.output;
-    }, env.AI_IMAGE_MODEL || env.OPENAI_IMAGE_MODEL || 'gpt-image-2.5-flare');
+    });
   }
 
   return {
@@ -82,7 +82,7 @@ function transcriptText(doc) {
   return 'Transcript data:\n' + Buffer.from(doc.data, 'base64').toString();
 }
 
-export function responsesProvider(request, imageModel) {
+export function responsesProvider(request) {
   return {
     async generate({ instructions, input, document, schema, name, maxTokens }, signal, task) {
       if (document) {
@@ -100,17 +100,6 @@ export function responsesProvider(request, imageModel) {
       const parts = output.filter(item => item.type === 'message').flatMap(item => item.content);
       if (parts.some(part => part.type === 'refusal')) return null;
       return parts.filter(part => part.type === 'output_text').map(part => part.text).join('');
-    },
-    async illustrate(prompt, reference, signal) {
-      const content = [{ type: 'input_text', text: prompt }];
-      if (reference) content.push({ type: 'input_image', image_url: 'data:image/jpeg;base64,' + reference, detail: 'auto' });
-      const output = await request({
-        input: [{ role: 'user', content }],
-        tool_choice: { type: 'image_generation' },
-        tools: [{ type: 'image_generation', model: imageModel, size: '1536x1024',
-          quality: 'medium', output_format: 'jpeg', output_compression: 85 }],
-      }, signal);
-      return output.find(item => item.type === 'image_generation_call' && item.result)?.result;
     },
   };
 }

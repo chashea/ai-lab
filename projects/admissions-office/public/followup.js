@@ -15,11 +15,17 @@ export function missingItems({ rows, gpa, text, mode }) {
   return [...suggestions];
 }
 
-export function draftFor(items) {
+export function validEmail(value) {
+  if (typeof value !== 'string' || value.length > 254 || /[\r\n]/.test(value)) return false;
+  return /^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(value);
+}
+
+export function draftFor(items, applicant) {
   if (!items.length) throw new Error('Confirm at least one missing item.');
   return {
+    to:applicant?.email || '',
     subject:'Shea University — transcript follow-up',
-    body:`Hello,
+    body:`Hello${applicant?.name ? ' ' + applicant.name : ''},
 
 Thank you for submitting your transcript to Shea University. We couldn’t locate the following information in the copy we reviewed.
 
@@ -33,9 +39,8 @@ Shea University`,
   };
 }
 
-export function emailLink({to,subject,body}, approved) {
-  if (!approved || !/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(to) ||
-      !subject.trim() || /[\r\n]/.test(subject) || !body.trim()) return '';
-  return 'mailto:' + to + '?subject=' + encodeURIComponent(subject) +
-    '&body=' + encodeURIComponent(body.replace(/\r?\n/g,'\r\n'));
+export function approvedDraft({to,subject,body},approved) {
+  return approved === true && validEmail(to) && typeof subject === 'string' &&
+    subject.length <= 160 && !!subject.trim() && !/[\r\n]/.test(subject) &&
+    typeof body === 'string' && body.length <= 6000 && !!body.trim();
 }

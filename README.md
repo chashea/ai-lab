@@ -1,26 +1,32 @@
 # AI Lab
 
-Four Node.js demos share a model adapter. Choose a local model or a hosted API in one configuration file. The admissions demos also work offline.
+AI Lab is a collection of Node.js applications that use language models for specific tasks. The two projects share an HTTP server and a model adapter, so you can switch between local and hosted models in one place.
 
-| Demo | Try it |
-| --- | --- |
-| [Tiny Worlds](http://127.0.0.1:3000/) | Create a character and setting, then choose what happens next. Chapters carry forward a recap and your last action until you refresh or restart. |
-| [Practice Interview Coach](http://127.0.0.1:3000/coach) | Select **Load example** and submit an answer for a strength, a suggested improvement and a follow-up question. |
-| [Admissions Assistant](http://127.0.0.1:3000/admissions) | Compare applicant checklists, select **Use sample transcript**, ask about Chemistry and delete the upload. |
-| [Admissions Office](http://127.0.0.1:3000/office) | Compare extracted courses against fictional transcripts and flag missing information. |
+## Projects
+
+| Project | What you can do | Local app |
+| --- | --- | --- |
+| [Admissions Office](projects/admissions-office/) | Compare extracted courses with fictional transcripts, flag missing grades and draft follow-up emails for staff review. | [Open office](http://127.0.0.1:3000/office) |
+| [Practice Interview Coach](projects/interview-coach/) | Practice an answer for a target role, get a strength and a suggested improvement, then answer a follow-up question. | [Open coach](http://127.0.0.1:3000/coach) |
 
 ## Run locally
 
-Use Node.js 22.9 or later. No packages need installing. For an offline preview run `AI_PROVIDER=offline node --env-file-if-exists=.env.local server.mjs` and open [Admissions](http://127.0.0.1:3000/admissions).
+Use Node.js 22.9 or later. Run `npm start` from the repository root to start both projects. No dependencies need installing.
 
-For model access, copy `.env.example` to `.env.local` if you don't already have one. Choose one configuration below and restart with `node --env-file-if-exists=.env.local server.mjs`. Keep keys server-side. Git ignores `.env.local` and uploaded records.
+For an offline demo, run `AI_PROVIDER=offline npm start` and open [Admissions Office](http://127.0.0.1:3000/). Select **Birch County College** and check the missing grade against the original transcript. Use fictional records only. See the [office guide](projects/admissions-office/README.md) for storage, staff access and optional live email.
 
-| Provider | Stories and coaching | Guide and TXT review | PDF analysis | Story images |
-| --- | --- | --- | --- | --- |
-| `offline` | No | Local search and parser | Manual | No |
-| `ollama` | Yes | Yes | Manual | No |
-| `chat` | Yes | Yes | Manual | No |
-| `openai` | Yes | Yes | With PDF support | With image tool access |
+To try the coach, configure a model below, restart the server and open [Practice Interview Coach](http://127.0.0.1:3000/coach). Select **Load example**, then **Get feedback**.
+
+## Model configuration
+
+If you don't have `.env.local`, copy [.env.example](.env.example) to `.env.local`. Choose one provider and restart with `npm start`. Git ignores local credentials and uploaded records. When a model is enabled, the provider receives submitted interview answers or selected transcripts.
+
+| Provider | Coaching | TXT review | PDF analysis |
+| --- | --- | --- | --- |
+| `offline` | No | Local parser | Manual |
+| `ollama` | Yes | Yes | Manual |
+| `chat` | Yes | Yes | Manual |
+| `openai` | Yes | Yes | With PDF support |
 
 ### Local Ollama
 
@@ -51,24 +57,10 @@ AI_PROVIDER=openai
 OPENAI_API_KEY=your-project-key
 ```
 
-Existing setups without `AI_PROVIDER` still use OpenAI when a key is available. Without a key they run offline. The Responses adapter sets `store: false` and uses the first illustration as a visual reference in later chapters. `AI_MODEL`, `AI_IMAGE_MODEL` and `AI_API_KEY` take precedence over the legacy `OPENAI_MODEL`, `OPENAI_IMAGE_MODEL` and `OPENAI_API_KEY`. Only the OpenAI adapter reads the legacy variables.
+Existing setups without `AI_PROVIDER` still use OpenAI when a key is available. Without a key they run offline. The Responses adapter sets `store: false`. `AI_MODEL` and `AI_API_KEY` take precedence over the legacy `OPENAI_MODEL` and `OPENAI_API_KEY`. Only the OpenAI adapter reads the legacy variables.
 
-## Development
+## Repository layout
 
-Run `node --test` for simulated provider and local HTTP tests. No credentials are needed. To add a provider, implement `generate` in [ai.mjs](ai.mjs). It accepts instructions, input, an optional document, an optional named schema and a token limit, and returns text or null for a refusal. Implement `illustrate` for JPEG generation. Without it the reader displays text alone.
+Each folder under [projects/](projects/) contains the project's server logic, tests and a `public/` folder for browser files. [server.mjs](server.mjs) routes requests to both projects, [ai.mjs](ai.mjs) handles model calls, and [public/assets/](public/assets/) holds shared fonts and licenses.
 
-## Shea University admissions assistant
-
-Use fictional records only. Live mode sends questions and selected documents to the configured provider. Review the endpoint and its data retention policy before use. TXT documents are sent in full. Only the OpenAI adapter sends PDFs. Guide answers come from [the local catalog](public/guide.js). If generation fails, guide search and TXT matching can run locally.
-
-This portfolio demo uses fictional data only. The server writes uploads as unencrypted base64 JSON in .admissions-data outside the static file allowlist. A random bearer token in sessionStorage authorizes access. Access expires after one hour. Cleanup runs at startup and once a minute while running. Delete removes the server copy. Closing a tab does not delete the file immediately. The demo does not verify identity, send official applications or make admission decisions.
-
-Keep this local. Before public deployment add authenticated applicant access, abuse and cost limits, protected storage, document scanning, and review data handling and retention with the institution. Use a separate deployment from the other demo endpoints.
-
-## Shea University Admissions Office
-
-Open [/office](http://127.0.0.1:3000/office). Select Birch County College to see a missing grade. Select a course to compare the extracted fields with the original. Flag the document for follow-up or mark the review complete, then select **Next unreviewed**. Review statuses record staff workflow only.
-
-The public demo includes three synthetic records and the current tab’s submission from /admissions. Demo status changes stay in session storage. To test a separate staff inbox, set a random OFFICE_KEY of at least 24 characters in the ignored .env.local and restart with node --env-file-if-exists=.env.local server.mjs. Use **Staff sign in** with that value. Without a configured key the shared queue is disabled. Staff can access all active fictional uploads and update statuses held in server memory until expiration or restart. This shared key is for local testing only. Use institutional identity, role authorization and audit logs before handling any real records.
-
-Live review extracts coursework from one selected document. The server checks text excerpts and flags missing fields and repeated entries. Always compare the original, especially for scanned PDFs. The local TXT parser accepts term headings like "Fall 2026" and rows in "course | grade | credits" or tab-separated format. PDF review without model support requires manual inspection. No admissions outcomes are produced.
+Run `npm test` for simulated provider and local HTTP tests. No credentials are needed. To add a provider, implement `generate` in [ai.mjs](ai.mjs). It accepts instructions, input, an optional document, an optional named schema and a token limit, and returns text or null for a refusal.

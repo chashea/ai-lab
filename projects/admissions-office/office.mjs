@@ -1,3 +1,4 @@
+import { outbox, resend } from './mail.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
@@ -20,6 +21,11 @@ Economics | B+ | 1 credit
 English | A | 1 credit
 Physics | A- | 1 credit
 Cumulative GPA: 3.67`,
+];
+const contacts = [
+  {name:'Alex Morgan',email:'alex.morgan@example.org'},
+  {name:'Jordan Lee',email:'jordan.lee@example.org'},
+  {name:'Sam Rivera',email:'sam.rivera@example.org'},
 ];
 const statuses = ['Unreviewed','Follow-up','Reviewed'];
 const rowKeys = ['term','course','grade','credits','evidence'];
@@ -56,7 +62,7 @@ async function extract(doc, text, respond, signal) {
 For each course copy term, course name, grade and credits exactly as shown. Copy its full original line as evidence.
 For gpa copy the full cumulative GPA line. Use empty strings for missing fields.
 Never infer values, rate applicants, calculate GPA or recommend an admissions outcome.`,
-        document: doc, input: '', name: 'course_records', schema, maxTokens: 7000,
+        document: {type:doc.type,data:doc.data}, input: '', name: 'course_records', schema, maxTokens: 7000,
       },signal,'course extraction');
       const {rows,gpa} = JSON.parse(output);
       if (typeof gpa === 'string' && (!text || text.includes(gpa)) && Array.isArray(rows) && rows.length <= 100 &&
@@ -94,28 +100,44 @@ export async function review(doc, respond, signal) {
   return {...result,checks,text};
 }
 
-export function office(files,staffKey) {
+export function office(files,staffKey,deliver = resend()) {
+  const send = outbox(files,deliver);
   const states = new Map();
   return async function handle(body,headers,respond,signal) {
     const supplied = headers['x-office-key'];
     const staff = Boolean(supplied && staffKey?.length >= 24 && timingSafeEqual(hash(supplied),hash(staffKey)));
     if (supplied && !staff) return [403,{error:'Staff access unavailable. Check the office key.'}];
-    const token = headers['x-submission'];
+    if (body?.action === 'send' && !staff) return [403,{error:'Staff sign-in required.'}];
+    if (body?.action === 'upload') {
+      const saved = await files.save(body,!staff);
+      if (!saved) return [400,{error:'Enter a name, a valid email and a PDF up to 2 MB or UTF-8 text up to 32 KB.'}];
+      return [201,{id:recordId(saved.token),token:staff ? undefined : saved.token}];
+    }
+    const tokens = Array.isArray(body?.tokens) ? [...new Set(body.tokens)].slice(0,20) : [];
     const records = [];
     if (!staff) examples.forEach((text,i) => records.push({
       id:'sample-'+(i+1),name:['Shea Valley High School','Birch County College','Green Hill Academy'][i],
-      doc:{type:'txt',data:Buffer.from(text).toString('base64')},
+      doc:{applicant:contacts[i],type:'txt',data:Buffer.from(text).toString('base64')},
     }));
-    for (const key of staff ? await files.keys() : token ? [token] : []) {
+    for (const key of staff ? await files.keys() : tokens) {
       const doc = await files.load(key);
-      if (doc) records.push({key,id:recordId(key),name:staff ? 'Submission '+recordId(key).slice(0,8) : 'Your submission',doc});
+      if (doc && Boolean(doc.demo) !== staff) {
+        records.push({key,id:recordId(key),name:doc.applicant?.name || 'Submission '+recordId(key).slice(0,8),doc});
+      }
     }
     for (const [id,value] of states) if (value.expires <= Date.now()) states.delete(id);
-    if (body?.action === 'list') return [200,{staff,records:records.map(({id,name,doc}) => ({
+    if (body?.action === 'list') return [200,{staff,liveMail:staff && Boolean(deliver),records:await Promise.all(records.map(async ({id,name,doc,key}) => ({
+      lastMail:staff ? (await files.history(key)).find(e => e.state === 'sent')?.sentAt : undefined,
       id,name,type:doc.type,expires:doc.expires,status:staff ? states.get(id)?.status ?? statuses[0] : statuses[0],
-    }))}];
+    })))}];
     const entry = records.find(r => r.id === body?.id);
     if (!entry) return [404,{error:'Submission unavailable. Refresh the queue.'}];
+    if (body.action === 'delete' && entry.key) {
+      await files.remove(entry.key);
+      states.delete(entry.id);
+      return [200,{removed:true}];
+    }
+    if (body.action === 'send') return send(entry,body);
     if (body.action === 'status' && staff && statuses.includes(body.status)) {
       states.set(entry.id,{status:body.status,expires:entry.doc.expires});
       return [200,{status:body.status}];
@@ -125,7 +147,7 @@ export function office(files,staffKey) {
       if (entry.doc.expires && !await files.load(entry.key)) {
         return [404,{error:'Submission expired or deleted.'}];
       }
-      return [200,report];
+      return [200,{...report,history:staff ? await files.history(entry.key) : [],applicant:entry.doc.applicant ?? null}];
     }
     if (body.action === 'original' && entry.doc.type === 'pdf') return [200,{data:entry.doc.data}];
     return [400,{error:'Invalid action.'}];

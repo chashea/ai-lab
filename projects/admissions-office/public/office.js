@@ -5,6 +5,11 @@ let current;
 let job;
 let report;
 let staff = false;
+let liveMail = false;
+let uploads = JSON.parse(sessionStorage.getItem('office-uploads') || '{}');
+const when = value => new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'long'});
+const demoLog = id => JSON.parse(sessionStorage.getItem('mail-'+id) || '[]')
+  .filter(entry => !entry.expires || entry.expires > Date.now());
 const dialog = $('dialog');
 const notice = $('#notice');
 function add(parent,tag,text) {
@@ -16,7 +21,7 @@ function add(parent,tag,text) {
 async function api(action,fields = {},signal) {
   const headers = {'Content-Type':'application/json'};
   if (key) headers['x-office-key'] = key;
-  else if (sessionStorage.submission) headers['x-submission'] = sessionStorage.submission;
+  else fields.tokens = Object.values(uploads);
   const r = await fetch('/api/office',{method:'POST',headers,body:JSON.stringify({action,...fields}),signal});
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || 'Request failed.');
@@ -34,11 +39,27 @@ function queue() {
     const button = add($('#queue'),'button',record.name);
     button.setAttribute('aria-current',record === current);
     add(button,'span',record.type.toUpperCase()+' · '+record.status);
+    const simulated = !liveMail && demoLog(record.id)[0];
+    if (record.lastMail) add(button,'span','Sent · '+when(record.lastMail));
+    if (simulated) add(button,'span','Simulated · '+when(simulated.attemptedAt));
     button.onclick = () => select(record);
+  }
+}
+function showHistory() {
+  const box = $('#history');
+  box.replaceChildren();
+  const events = [...(liveMail ? [] : demoLog(current.id)),...report.history];
+  if (!events.length) return;
+  add(box,'b','Email history');
+  const labels = {sent:'Sent · Accepted by Resend',failed:'Rejected',pending:'Unconfirmed',unknown:'Unconfirmed',demo:'Simulated · No email sent'};
+  for (const event of events) {
+    add(box,'p',labels[event.state]+' · '+when(event.sentAt || event.attemptedAt)+' · '+event.to+' — '+event.subject);
   }
 }
 function showReport(data) {
   report = data;
+  showHistory();
+  $('#remove').hidden = !current.expires;
   $('#school').textContent = current.name;
   $('#mode').textContent = data.mode;
   $('#summary').textContent = data.rows.length+' course entries · '+(data.gpa || 'Cumulative GPA unavailable');
@@ -78,7 +99,7 @@ function start() {
   job = new AbortController();
   $('#report').hidden = true;
   report = null;
-  for (const selector of ['#school','#summary','#checks','#original']) $(selector).replaceChildren();
+  for (const selector of ['#school','#summary','#checks','#original','#history']) $(selector).replaceChildren();
   $('tbody').replaceChildren();
   return job.signal;
 }
@@ -104,14 +125,19 @@ async function refresh() {
     const data = await api('list',{},signal);
     if (signal.aborted) return;
     staff = data.staff;
+    liveMail = data.liveMail;
     records = data.records;
     if (!staff) {
       records.sort((a,b) => Boolean(b.expires) - Boolean(a.expires));
       for (const r of records) r.status = sessionStorage.getItem('demo-'+r.id) || r.status;
     }
-    $('#scope').textContent = staff ? 'Staff inbox · Active submissions only' : 'Demo · Sample files and this tab’s upload. Status changes stay in this tab.';
+    $('#scope').textContent = (staff ? 'Staff inbox' : 'Demo queue') + (liveMail ? ' · Live email via Resend' : ' · Simulated email only');
+    if (!staff) {
+      uploads = Object.fromEntries(records.filter(r => uploads[r.id]).map(r => [r.id,uploads[r.id]]));
+      sessionStorage.setItem('office-uploads',JSON.stringify(uploads));
+    }
     queue();
-    if (!records.length) notice.textContent = 'No active submissions. Refresh after an applicant uploads a file.';
+    if (!records.length) notice.textContent = 'Add a transcript to start a review.';
     else if (records[0].expires) notice.textContent = 'Select a submission to extract its course records. Live extraction sends the file to the configured AI provider.';
     else select(records[0]);
   } catch (e) { if (!signal.aborted) notice.textContent = e.message; }
@@ -165,7 +191,7 @@ $('form').onsubmit = event => {
 };
 refresh();
 
-import { missingItems, draftFor, emailLink } from './followup.js';
+import { missingItems, draftFor, approvedDraft } from './followup.js';
 const mail = $('#mail');
 const approved = $('#approved');
 const recipient = $('#recipient');
@@ -180,17 +206,18 @@ function selectedItems() {
 function updateSelection() {
   $('#generate').disabled = !selectedItems().length;
 }
-function link() {
+function canSend() {
   if (!recipient.validity.valid) return '';
-  return emailLink({to:recipient.value.trim(),subject:subject.value,body:message.value},approved.checked);
+  return approvedDraft({to:recipient.value.trim(),subject:subject.value,body:message.value},approved.checked);
 }
 function invalidate() {
   approved.checked = false;
   handoff.disabled = true;
-  $('#mail-status').textContent = 'Nothing is sent here. Send from your email app after a final check.';
+  handoff.textContent = liveMail ? 'Send email' : 'Simulate send';
+  $('#mail-status').textContent = liveMail ? 'This sends the approved message directly via Resend.' : 'Simulation only. No email will leave the portal.';
 }
 $('#draft').onclick = () => {
-  $('#record-name').textContent = current.name + (staff ? '' : ' · Demo record');
+  $('#record-name').textContent = (report.applicant && report.applicant.name !== current.name ? report.applicant.name + ' · ' : '') + current.name + (staff ? '' : ' · Demo record');
   $('#items').replaceChildren();
   for (const item of missingItems(report)) {
     const label = add($('#items'),'label','');
@@ -206,7 +233,8 @@ $('#draft').onclick = () => {
 };
 $('#pick').oninput = updateSelection;
 $('#generate').onclick = () => {
-  const draft = draftFor(selectedItems());
+  const draft = draftFor(selectedItems(), report.applicant);
+  recipient.value = draft.to;
   subject.value = draft.subject;
   message.value = draft.body;
   invalidate();
@@ -223,23 +251,56 @@ $('#back').onclick = () => {
 };
 for (const field of [recipient,subject,message]) field.oninput = invalidate;
 approved.onchange = () => {
-  handoff.disabled = !link();
+  handoff.disabled = !canSend();
   if (approved.checked && handoff.disabled) {
     approved.checked = false;
     $('#mail-status').textContent = 'Enter one valid email address, a subject and a message before approving.';
   }
 };
-handoff.onclick = () => {
-  const url = link();
-  if (!url) return;
+let sending = false;
+mail.oncancel = event => { if (sending) event.preventDefault(); };
+handoff.onclick = async () => {
+  if (sending || !canSend()) return;
+  const status = $('#mail-status');
   if (current.expires && current.expires <= Date.now()) {
     invalidate();
-    $('#mail-status').textContent = 'This submission expired. Refresh the queue.';
+    status.textContent = 'This submission expired. Refresh the queue.';
     return;
   }
-  window.location.href = url;
-  invalidate();
-  $('#mail-status').textContent = 'Check your email app. If it did not open, copy the reviewed draft manually. No email has been sent by Shea.';
+  const draft = {to:recipient.value.trim(),subject:subject.value,body:message.value};
+  sending = true;
+  const controls = [recipient,subject,message,approved,$('#back'),$('#dismiss')];
+  for (const control of controls) control.disabled = true;
+  handoff.disabled = true;
+  status.textContent = 'Sending…';
+  try {
+    if (liveMail) {
+      const result = await api('send',{id:current.id,approved:true,...draft});
+      report.history = result.history;
+      current.lastMail = result.history.find(e => e.state === 'sent')?.sentAt;
+      showHistory();
+      queue();
+      const event = result.history[0];
+      if (!result.duplicate && event.state !== 'sent') {
+        status.textContent = event.state === 'failed' ? 'Resend rejected this email. Check the address and sender configuration.' : 'Send unconfirmed. Check Resend before trying again.';
+        return;
+      }
+      notice.textContent = result.duplicate ? 'Already sent. No duplicate email was sent.' : 'Email accepted by Resend · '+when(event.sentAt);
+    } else {
+      const entry = {state:'demo',expires:current.expires,attemptedAt:new Date().toISOString(),subject:current.expires ? 'Transcript follow-up' : draft.subject,to:current.expires ? 'Demo recipient' : draft.to};
+      sessionStorage.setItem('mail-'+current.id,JSON.stringify([entry,...demoLog(current.id)].slice(0,20)));
+      showHistory();
+      queue();
+      notice.textContent = 'Simulated send recorded. No email was sent.';
+    }
+    mail.close();
+  } catch {
+    status.textContent = 'Send unconfirmed. Refresh the queue and check Resend before retrying.';
+  } finally {
+    sending = false;
+    for (const control of controls) control.disabled = false;
+    approved.checked = false;
+  }
 };
 $('#dismiss').onclick = () => mail.close();
 mail.onclose = () => {
@@ -247,4 +308,58 @@ mail.onclose = () => {
   $('#items').replaceChildren();
   $('#record-name').textContent = '';
   invalidate();
+};
+
+const intake = $('#intake');
+const upload = $('#upload');
+$('#add').onclick = () => {
+  $('#upload-status').textContent = '';
+  intake.showModal();
+};
+$('#close-intake').onclick = () => intake.close();
+intake.onclose = () => upload.reset();
+intake.oncancel = event => { if ($('#save').disabled) event.preventDefault(); };
+upload.onsubmit = async event => {
+  event.preventDefault();
+  const file = $('#file').files[0];
+  const type = file.name.split('.').pop().toLowerCase();
+  const status = $('#upload-status');
+  if (!staff && Object.keys(uploads).length >= 20) {
+    status.textContent = 'Remove a demo file before adding another.';
+    return;
+  }
+  if (!['txt','pdf'].includes(type) || !file.size || file.size > (type === 'pdf' ? 2097152 : 32000)) {
+    status.textContent = 'Choose a nonempty PDF or TXT within the size limit.';
+    return;
+  }
+  const applicant = {name:$('#full-name').value.trim(),email:$('#email').value.trim()};
+  status.textContent = 'Adding file…';
+  const controls = [...upload.elements,$('#close-intake')];
+  for (const control of controls) control.disabled = true;
+  try {
+    const data = await new Promise((resolve,reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const result = await api('upload',{type,data,applicant});
+    if (result.token) {
+      uploads[result.id] = result.token;
+      sessionStorage.setItem('office-uploads',JSON.stringify(uploads));
+    }
+    intake.close();
+    await refresh();
+  } catch (error) { status.textContent = error.message; }
+  finally { for (const control of controls) control.disabled = false; }
+};
+$('#remove').onclick = async () => {
+  if (!current?.expires || !confirm('Delete this transcript, applicant details and email history?')) return;
+  const id = current.id;
+  try {
+    await api('delete',{id});
+    sessionStorage.removeItem('mail-'+id);
+    sessionStorage.removeItem('demo-'+id);
+    await refresh();
+  } catch (error) { notice.textContent = error.message; }
 };
