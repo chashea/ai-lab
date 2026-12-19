@@ -6,22 +6,22 @@ The office reads submitted applications, checks transcripts and prepares portal 
 
 ```mermaid
 flowchart LR
-  Portal[Existing admissions portal] -->|Application and transcript| Adapter[Trusted database adapter]
-  Adapter --> DB[(SQLite)]
-  DB --> Office[Admissions Office]
-  Office -->|Selected records| Agents[OpenAI-hosted Agents API]
-  Agents -->|Findings and drafts| Office
-  Office --> Staff[Officer review]
-  Staff -->|Approved message| Updates[(Portal updates)]
-  Updates -->|Status and message history| Portal
+  Staff[Signed-in officer] --> Dashboard[Private OpenAI Site]
+  Dashboard -->|Same-origin API| Worker[Sites Worker]
+  Worker <-->|Applications, approvals, portal history| Table[(Azure Table Storage)]
+  Worker -->|Read selected transcript| Blob[(Azure Blob Storage)]
+  Worker <-->|Review and draft| Agent[OpenAI-hosted Agents API]
+  Worker <-->|Policy search| Policies[OpenAI vector store]
+  Worker -->|Metadata only| Traces[OpenAI Tracing]
 ```
 
 | Launch mode | Listener and configuration | Storage |
 | --- | --- | --- |
-| Standalone, recommended | `npm run office` starts [server.mjs](server.mjs) on `127.0.0.1:3100`. It loads the office directory's `.env.local`. Only `OFFICE_AI_*` selects a model. | This directory's `.admissions-data/` |
+| Private Site | [Worker](cloud/worker.mjs) with owner-only Sites access | Azure Tables and Blobs |
+| Standalone development | `npm run office` starts [server.mjs](server.mjs) on `127.0.0.1:3100`. It loads the office directory's `.env.local`. Only `OFFICE_AI_*` selects a model. | This directory's `.admissions-data/` |
 | Combined lab | `npm start` starts the repository server on `127.0.0.1:3000`. It mounts the same office handler in process. The office adapter uses the root provider settings unless `OFFICE_AI_PROVIDER` is set in the root environment. | Repository root's `.admissions-data/` |
 
-The private dashboard uses OpenAI Sites for static assets. The browser requests the local service directly. The opt-in bridge accepts JSON POSTs on loopback with the exact Site origin, expected host and a custom header. Origin checks isolate browsers. Local processes still need to be trusted. There is no inbound tunnel. The [SQLite adapter](site-store.mjs) stores application state and transcript files on the Mac. The [record handler](record-handler.mjs) validates documents against fictional fixtures and uses version checks to prevent stale approvals. The previous Azure deployment is retired.
+The [hosted deployment](cloud/README.md) uses Entra client credentials in the Worker. The [record handler](records.mjs) checks the fictional record fingerprint and transcript digest before review. It saves the complete application entity with the Azure ETag retrieved at the start of the action. Stale writes require a refresh. Portal publication here means appending an approved message to the fictional application’s history.
 
 The two local launch modes use separate SQLite files. The submitting backend and the office must use the same file.
 
@@ -152,3 +152,9 @@ The draft is part of the private recheck result. It is never published by the wo
 ### Dashboard follow-up queues
 
 Schema 15 keeps the most recent manually generated follow-up draft per staff application, scoped to the submission sequence and portal post count. The editor reopens that version or the automatic recheck draft. Unposted editor changes are temporary. The directory returns a pending flag and broad gap categories from completed reviews. It excludes message text and individual course names. Open portal requests cover cases without structured findings. A recheck in progress appears in notifications until its results replace the previous review. The demo uses fictional fixtures and tab-local storage.
+
+## Institutional memory
+
+The [feedback workflow](feedback.mjs) keeps feedback in Azure Table Storage. Officers can log a private correction or propose a policy-linked reminder. AI Performance lists proposals and provides separate approval, dismissal and retirement controls. The [guidance adapter](guidance.mjs) indexes only approved, predefined text in a dedicated vector store. It validates retrieved passages against active approvals and the official policy library before supplying them to the relevant review tasks. A failed guidance search leaves the policy review available. The human decision and portal approval steps stay independent.
+
+The Worker freezes the pre-decision recommendation at the time of the human decision. Reopening an application can generate a new review without rewriting that comparison. See the [operations guide](cloud/README.md) for measurement definitions and deployment configuration.

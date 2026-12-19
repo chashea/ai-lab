@@ -10,7 +10,8 @@ let report;
 let staff = false;
 let azure = false;
 const siteMode=document.documentElement.hasAttribute('data-local-office');
-if (siteMode) $('#login').hidden=true;
+const cloudMode=document.documentElement.hasAttribute('data-cloud-office');
+if (siteMode || cloudMode) $('#login').hidden=true;
 
 const when = value => new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'long'});
 const demoLog = id => JSON.parse(sessionStorage.getItem('portal-'+id) || '[]')
@@ -26,13 +27,14 @@ function add(parent,tag,text) {
 async function api(action,fields = {},signal) {
   const headers = {'Content-Type':'application/json'};
   if (key) headers['x-office-key'] = key;
-  if (siteMode) headers['X-Shea-Office']='1';
+  if (siteMode || cloudMode) headers['X-Shea-Office']='1';
   let r;
   try {
     r=await fetch(siteMode ? 'http://127.0.0.1:3100/api/site' : '/api/office',{
       method:'POST',headers,body:JSON.stringify({action,...fields}),signal,
-      credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'});
+      credentials:cloudMode ? 'same-origin' : 'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'});
   } catch(error) {
+    if(cloudMode && !signal?.aborted)throw Error('Office unavailable. Reload the page to refresh your sign-in.');
     if(!siteMode || signal?.aborted)throw error;
     throw Error('Cannot reach the local office. Open this Site on the Mac running the admissions service, allow local network access and select Refresh queue.');
   }
@@ -64,13 +66,42 @@ $('#reset-filters').onclick = () => {
   lookup.value = '';
   renderDashboard();
 };
+let showAreas;
+async function showPerformance(){
+  view('performance');
+  try{await (await import('./performance.js')).performanceTab(api);}
+  catch{$('#ai-message').textContent='Performance unavailable. Reload this page to try again.';}
+}
+if(cloudMode){
+  $('#ai-view').hidden=false;
+  $('#ai-view').onclick=showPerformance;
+  $('#outreach').hidden=false;
+  $('#outreach').onclick=async()=>{
+    if(!showAreas){
+      try {
+        const {createRecruitment}=await import('./recruitment.js');
+        showAreas=createRecruitment($('#recruitment'));
+      } catch {
+        $('#synced').textContent='Recruitment unavailable. Reload the page to try again.';
+        return;
+      }
+    }
+    view('areas');
+    showAreas(records);
+  };
+}
 function view(overview) {
-  $('#dashboard').hidden = !overview;
-  $('#workspace').hidden = overview;
-  $('#overview').setAttribute('aria-pressed',overview);
+  const areas=overview==='areas',analytics=overview==='performance';
+  $('#ai-performance').hidden=!analytics;
+  $('#ai-view').setAttribute('aria-pressed',analytics);
+  $('#recruitment').hidden=!areas;
+  $('#outreach').setAttribute('aria-pressed',areas);
+  $('#dashboard').hidden = analytics || areas || !overview;
+  $('#workspace').hidden = Boolean(overview);
+  $('#overview').setAttribute('aria-pressed',overview===true);
   $('#review').setAttribute('aria-pressed',!overview);
-  $('h1').textContent = overview ? 'Admissions dashboard' : 'Transcript review';
-  $('#subtitle').textContent = overview ? 'Track application reviews, final decisions and portal updates.' : 'Check course records and resolve missing details.';
+  $('h1').textContent = analytics ? 'AI Performance' : areas ? 'Recruitment geography' : overview ? 'Admissions dashboard' : 'Transcript review';
+  $('#subtitle').textContent = analytics ? 'Compare reviews with officer decisions and manage approved guidance.' : areas ? 'See where applicants live and plan your next school visits.' : overview ? 'Track application reviews, final decisions and portal updates.' : 'Check course records and resolve missing details.';
 }
 $('#overview').onclick = ()=>view(true);
 $('#review').onclick = ()=>view(false);
@@ -188,6 +219,7 @@ function nextRecord() {
 }
 $('#next').onclick = () => { if (nextRecord()) select(nextRecord()); };
 function queue() {
+  if(showAreas && !$('#recruitment').hidden)showAreas(records);
   if (!staff) for (const r of records) demoDraft(r);
   showAlerts();
   renderDashboard();
@@ -426,6 +458,7 @@ function start() {
   job?.abort();
   job = new AbortController();
   $('#report').hidden = true;
+  $('#ai-feedback').hidden=true;
   $('#decision-form').reset();
   $('#decision-help').textContent = '';
   report = null;
@@ -496,6 +529,12 @@ async function select(record) {
       }
     }
     showReport(data);
+    if(cloudMode){
+      try{
+        const {reviewFeedback}=await import('./performance.js');
+        if(!signal.aborted)reviewFeedback(data,record.id,api);
+      }catch{if(!signal.aborted)notice.textContent='Feedback unavailable. Reload to try again.';}
+    }
   } catch (e) { if (!signal.aborted) notice.textContent = e.message; }
 }
 async function refresh() {
@@ -587,7 +626,7 @@ async function setStatus(status) {
 $('#complete').onclick = () => setStatus('Reviewed');
 $('#flag').onclick = () => setStatus('Follow-up');
 $('#return').onclick = () => setStatus('Unreviewed');
-$('#reload').onclick = refresh;
+$('#reload').onclick = ()=>$('#ai-performance').hidden ? refresh() : showPerformance();
 $('#login').onclick = () => {
   if (azure) { location.assign('/.auth/logout'); return; }
   if (key) { key = ''; refresh(); }
@@ -1007,7 +1046,7 @@ decisionForm.onsubmit = async event => {
   try {
     const decision = finalDecision(record,input);
     if (!confirm('Record '+decision.outcome+' for '+record.name+'? This will lock the review.')) return;
-    if (staff) Object.assign(record,await api('decision',{id:record.id,revision:record.revision,...input},signal));
+    if (staff) Object.assign(record,await api('decision',{id:record.id,revision:record.revision,reviewId:report?.measurement?.reviewId,...input},signal));
     else {
       sessionStorage.setItem('decision-'+record.id,JSON.stringify(decision));
       record.decision = decision;
@@ -1036,12 +1075,12 @@ setInterval(async()=>{
     for (const fresh of data.records) {
       const index=records.findIndex(r=>r.id===fresh.id);
       const previous=records[index];
-      if (previous && previous.revision===fresh.revision && previous.approval===fresh.approval &&
+      if (previous && JSON.stringify(previous.homeArea)===JSON.stringify(fresh.homeArea) && previous.revision===fresh.revision && previous.approval===fresh.approval &&
           JSON.stringify(previous.gaps)===JSON.stringify(fresh.gaps) &&
           JSON.stringify(previous.recheck)===JSON.stringify(fresh.recheck)) continue;
       if (index<0) records.unshift(fresh);
       else if (previous===current && previous.revision===fresh.revision && previous.recheck?.seq===fresh.recheck?.seq)
-        Object.assign(previous,{recheck:fresh.recheck,approval:fresh.approval,gaps:fresh.gaps});
+        Object.assign(previous,{homeArea:fresh.homeArea,recheck:fresh.recheck,approval:fresh.approval,gaps:fresh.gaps});
       else records[index]=fresh;
       if (current===previous && previous && fresh.recheck?.seq!==previous.recheck?.seq)
         notice.textContent='New documents received. Open the latest review before acting.';

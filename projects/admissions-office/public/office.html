@@ -8,7 +8,7 @@
 <script type="module" src="/office.js"></script>
 </head>
 <body>
-<header><nav><strong>Shea University</strong><div id="views"><button id="overview" aria-pressed="true">Dashboard</button><button id="review" aria-pressed="false">Transcript review</button></div><button id="reload">↻ Refresh queue</button></nav></header>
+<header><nav><strong>Shea University</strong><div id="views"><button id="overview" aria-pressed="true">Dashboard</button><button id="review" aria-pressed="false">Transcript review</button><button id="outreach" aria-pressed="false" hidden>Recruitment</button><button id="ai-view" aria-pressed="false" hidden>AI Performance</button></div><button id="reload">↻ Refresh queue</button></nav></header>
 <div class="hero"><div><small>ADMISSIONS OFFICE &nbsp; / &nbsp; FALL 2027</small>
 <h1>Admissions dashboard</h1><p id="subtitle">Track application reviews, final decisions and portal updates.</p></div></div>
 <div id="context"><p class="note" id="scope"></p><p class="note" id="synced" role="status"></p>
@@ -38,6 +38,31 @@
 <p class="note" id="legend">Select an applicant to open their transcript. Only approved updates appear in the applicant portal.</p>
 </section>
 </main>
+<main id="ai-performance" hidden>
+<div id="ai-metrics" aria-label="AI review metrics"></div>
+<p class="note">Agreement compares the recorded AI recommendation with the officer’s final decision. Only new, comparable decisions count. Accuracy uses officer-checked transcripts. Timing uses the latest AI review per application. A dash means there is no qualifying data yet.</p>
+<section>
+<div class="bar"><h2>Feedback and guidance</h2><select id="ai-filter" aria-label="Guidance status"><option value="all">All feedback</option><option value="pending">Needs approval</option><option value="approved">Active guidance</option><option value="logged">Feedback only</option><option value="dismissed">Dismissed</option><option value="retired">Retired</option></select><button id="ai-refresh">Refresh</button></div>
+<p class="note">Only approved policy reminders enter the OpenAI guidance store. Decisions and officer notes remain private. Retire a reminder to exclude it from future reviews.</p>
+<p id="ai-message" role="status"></p><div id="ai-items"></div>
+</section></main>
+<main id="recruitment" hidden>
+<section id="area-tools" aria-label="Recruitment overview">
+<div><strong id="area-total">0</strong> Applications</div>
+<div><strong id="area-represented">0</strong> Cities represented</div>
+<div><strong id="area-below">0</strong> Cities below goal</div>
+<label>State<select id="area-state"><option value="">All states</option></select></label>
+<label>Goal per city<select id="area-goal"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>10</option></select></label>
+</section>
+<section id="area-breakdown">
+<div class="bar"><h2>Applications by home city</h2><label><input type="checkbox" id="area-only"> Below goal only</label></div>
+<p class="note">Select a city to see schools and outreach ideas. The vertical line marks your planning goal.</p>
+<p class="note" id="area-note"></p>
+<div id="area-chart" role="group" aria-label="Applications by city"></div>
+<p class="note">Fictional home cities for Fall 2027. The list includes four example outreach markets with no applications. Low counts alone cannot establish local interest.</p>
+</section>
+<section id="area-detail" aria-live="polite"></section>
+</main>
 <main id="workspace" hidden>
 <aside>
 <div class="bar"><h2>Review queue</h2><span id="total"></span></div>
@@ -62,6 +87,7 @@
 <button id="review-return" class="primary">Review follow-up draft</button>
 </div>
 <div id="route"><small>OFFICER SUMMARY</small><div id="recommendation" hidden><h3 id="proposed"></h3><p id="basis"></p><div id="impact"></div></div><b id="suggestion"></b><p id="officer-summary"></p><p class="note" id="route-help"></p></div>
+<div id="ai-feedback" hidden></div>
 <section id="student-essay" tabindex="-1" aria-labelledby="essay-heading">
 <h3 id="essay-heading">Student essay</h3>
 <div id="essay-review"></div>

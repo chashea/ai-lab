@@ -4,11 +4,17 @@
 
 ## Private dashboard on OpenAI Sites
 
-Open the [private office](https://shea-office.cshea15.chatgpt.site/) on the Mac holding the records. Double-click [Start Admissions Office.command](Start%20Admissions%20Office.command) to start the local service and open the dashboard. Keep the service running while using the Site. If the browser asks, allow local network access for this Site and select **Refresh queue**. The public portfolio demo stays separate.
+Open the [private office](https://shea-office.cshea15.chatgpt.site/) with the owner’s ChatGPT account. The [Mac shortcut](Start%20Admissions%20Office.command) opens the same URL. The dashboard works when the Mac is off.
 
-The owner-only Site contains the dashboard assets. Its browser client calls the Mac at `127.0.0.1:3100/api/site`. SQLite holds the 26 fictional records, portal activity and 31 transcript versions in `.admissions-data/site.sqlite`. Back up this file after stopping the service. The existing standalone SQLite workspace remains separate. The local service sends selected review inputs to the hosted agent, searches the OpenAI vector store and emits metadata-only monitoring traces.
+The [Sites Worker](cloud/worker.mjs) reads fictional application records and portal history from Azure Table Storage and transcript versions from private Blob Storage in East US 2. It sends selected inputs to the OpenAI-hosted agent, searches the OpenAI policy vector store and exports metadata-only traces. Officers approve decisions and portal messages separately. See the [deployment guide](cloud/README.md) for configuration and verification.
 
-Set `OFFICE_SITE_ORIGIN` in the office's ignored `.env.local` to the exact private Site origin, without a trailing slash. Only use a Site you control and keep its access owner-only. Leave this option unset to disable the bridge. Run `node build-site.mjs` here to stage browser assets only, then run `node check.mjs` in `.admissions-data/private-office-site`. Publish that directory through the private Sites workflow. Never include local databases or environment files.
+The old Mac login service is disabled. Its SQLite snapshot is a backup from the migration and receives no further updates. The public portfolio demonstration and the following local development modes have separate data.
+
+## Recruitment tab
+
+The private Site groups applications by fictional home city and state. Select a city to see the schools its applicants attend. The state filter, adjustable application goal (initially three per city) and below-goal filter are session controls for planning outreach. Four example cities are included even with no applications. The suggestions use simple counts and do not measure demand or affect admission.
+
+The one-time [location backfill](cloud/add-origins.mjs) checks the cohort against the fixture catalog and uses conditional Azure Table writes. Home areas live outside transcript and review inputs. The earlier SQLite snapshot predates this backfill.
 
 ## Run independently
 

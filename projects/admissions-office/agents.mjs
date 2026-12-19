@@ -6,12 +6,12 @@ import OpenAI from 'openai';
 import { z } from 'zod';
 
 // Each run is isolated. Only the office server can access records or post updates.
-export function createOfficeAgents({key, model, send, store, tracing=false, hostedId}) {
+export function createOfficeAgents({key, model, send, store, tracing=false, hostedId, waitUntil, guidance}) {
   const client = new OpenAI({
     apiKey:key, baseURL:'https://api.openai.com/v1', maxRetries:0, timeout:90000,
     fetch:(url,options) => send(url,{...options,redirect:'error'}),
   });
-  const traceRun=tracing ? privateTracing(key) : (_role,execute)=>execute();
+  const traceRun=tracing ? privateTracing(key,waitUntil) : (_role,execute)=>execute();
   // Export only manual, metadata-only SDK spans via traceRun.
   const runner = hostedId ? null : new Runner({
     model:new OpenAIResponsesModel(client,model),
@@ -21,7 +21,11 @@ export function createOfficeAgents({key, model, send, store, tracing=false, host
   const run = async (agent,input,signal) => {
     signal.throwIfAborted();
     return traceRun(agent.name,async()=>{
-      if (hostedId) return hostedRun(client.beta.agents.sessions,hostedId,agent,input,signal);
+      if (hostedId) {
+        const extra=guidance?.instructions(agent.name);
+        const task=extra ? {name:agent.name,instructions:agent.instructions+extra,outputType:agent.outputType,outputGuardrails:agent.outputGuardrails} : agent;
+        return hostedRun(client.beta.agents.sessions,hostedId,task,input,signal);
+      }
       const result = await runner.run(agent,input,{signal,maxTurns:1});
       signal.throwIfAborted();
       return result.finalOutput;
@@ -187,6 +191,10 @@ deadlines, personal details, grades, links, contact information or financial inf
     if (outcome !== 'Admit' && /\b(?:welcome|welcoming|congratulations|joining|enroll\w*)\b/i.test(result.closing)) return null;
     return result;
   }
-  const search = store ? signal=>searchPolicies(client,store,signal) : undefined;
-  return {tracing,generate,draft,draftDecision,checkActivities,advise,model,search,engine:hostedId ? hostedEngine : 'OpenAI Agents SDK'};
+  const search = store ? async signal=>{
+    const sources=await searchPolicies(client,store,signal);
+    await guidance?.load(sources,signal);
+    return sources;
+  } : undefined;
+  return {guidance,tracing,generate,draft,draftDecision,checkActivities,advise,model,search,engine:hostedId ? hostedEngine : 'OpenAI Agents SDK'};
 }

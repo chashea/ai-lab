@@ -241,3 +241,80 @@ main[hidden],#dashboard-status:empty{display:none}
 #followups button{flex:none;background:#eff5f1;border-radius:8px;padding:8px 12px}
 #approvals button{background:#1b5949;color:white}
 @media(max-width:740px){.followup-columns{grid-template-columns:1fr;gap:16px}#followups{padding:16px}}
+
+/* Recruitment geography */
+#recruitment{margin-top:14px;grid-template-columns:minmax(0,1.85fr) minmax(290px,1fr);gap:18px}
+#area-tools{grid-column:1/-1;display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:16px 24px}
+#area-tools div{flex:1;color:#50665e;font-size:14px}
+#area-tools strong{font-size:30px;color:#163c35;display:block;line-height:1.2;font-variant-numeric:tabular-nums}
+#area-tools label,#area-breakdown label{font-size:14px;font-weight:600;display:flex;align-items:center;gap:7px;margin:0}
+#area-tools label{display:grid;gap:3px}
+#area-tools select{color:#163c35;font:600 14px DM;padding:8px 12px;border:1px solid #cbd9d2;border-radius:8px;background:white}
+#area-breakdown .bar{flex-wrap:wrap}
+#area-only{width:16px;height:16px;accent-color:#17604f;margin:0}
+#area-note:empty{display:none}
+#area-chart button{width:100%;display:grid;grid-template-columns:145px 1fr 24px 108px;align-items:center;text-align:left;gap:10px;padding:11px 10px;border-bottom:1px solid #e5ebe6;color:#27473d}
+#area-chart button:is(:hover,[aria-pressed=true]){background:#edf5ef;text-decoration:none;border-radius:8px}
+#area-chart button[aria-pressed=true]{box-shadow:inset 3px 0 #17604f}
+#area-chart b{text-align:right;font-variant-numeric:tabular-nums}
+.area-track,.area-fill{display:block;height:10px;border-radius:4px}
+.area-track{position:relative;background:#e3ebe5}
+.area-track:after{content:"";position:absolute;top:-4px;height:18px;border-left:2px solid #263f36;left:var(--target)}
+.area-fill{background:#248064}
+.area-badge{justify-self:end;font-size:12px;color:#17604f}
+[data-level=low] .area-fill{background:#d29b40}
+[data-level=low] .area-badge{color:#895612}
+[data-level=none] .area-badge{color:#617169}
+#area-detail{border-top:4px solid #17604f;position:sticky;top:16px}
+.area-kicker{font:700 12px DM;letter-spacing:.1em;text-transform:uppercase;color:#547169;margin-bottom:10px}
+#area-detail h2{font-size:30px}
+#area-detail h3{font:700 16px DM;margin:22px 0 6px}
+#area-detail p{margin:6px 0 10px;color:#455f55;font-size:15px}
+#area-detail .area-score{background:#f5f2e6;border-radius:9px;padding:10px 12px;margin-top:15px;font-size:14px}
+#area-detail ul{list-style:none;padding:0;margin:0}
+#area-detail li{font-weight:600;font-size:14px;padding:10px 0;border-top:1px solid #e2e8e4}
+#area-detail li span{display:block;color:#52685f;font-weight:400}
+@media(max-width:920px){
+  #recruitment{grid-template-columns:1fr}
+  #area-detail{position:static}
+  nav{flex-wrap:wrap}
+  #views{order:3;width:100%;gap:12px;flex-wrap:wrap}
+}
+@media(max-width:600px){
+  #area-tools{gap:12px;padding:14px}
+  #area-tools div{flex-basis:27%;font-size:12px}
+  #area-tools label{flex:1 1 40%}
+  #area-breakdown{padding:14px}
+  #area-chart button{grid-template-columns:1fr 26px 102px;gap:7px;padding:10px}
+  .area-track{grid-row:2;grid-column:1/-1;height:7px}
+  .area-fill{height:7px}
+  .area-track:after{height:15px}
+  #views button{font-size:13px;padding-inline:0}
+}
+
+/* Officer feedback and AI performance */
+#ai-performance{grid-template-columns:minmax(0,1fr);gap:12px;margin-top:14px}
+#ai-performance>.note{margin:0 0 8px}
+#ai-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+#ai-metrics div{background:white;border:1px solid #dce5dc;border-radius:14px;padding:18px 20px;font-size:15px;font-weight:600}
+#ai-metrics strong{display:block;font-size:32px;line-height:1.4;font-variant-numeric:tabular-nums}
+#ai-metrics span{color:#586962;font-size:13px;font-weight:400}
+#ai-metrics div:last-child{background:#163f37;color:white}
+#ai-metrics div:last-child span{color:#deeee5}
+#ai-performance h2{margin-right:auto}
+#ai-performance .bar{flex-wrap:wrap}
+#ai-items article,#ai-feedback{border-top:1px solid #dce5dc;padding:16px 0;overflow-wrap:anywhere}
+#ai-items h3,#ai-feedback h3{font-size:17px;margin:0}
+#ai-items p,#ai-feedback p{margin:8px 0}
+#ai-items button{margin:6px 16px 0 0}
+.ai-guidance{background:#eef5ed;border-left:3px solid #237962;border-radius:5px;padding:12px 14px;font-size:15px}
+.ai-state{border-radius:16px;background:#edf1ee;padding:5px 12px;font-size:13px}
+.ai-state.pending{background:#fbedd5;color:#835017}
+.ai-state.approved{background:#d8efdf;color:#175a42}
+#ai-feedback summary{font-weight:600;cursor:pointer;color:#1b604e}
+#ai-feedback label{display:block;font:600 14px DM;margin:12px 0}
+#ai-feedback select,#ai-feedback textarea,#ai-filter{display:block;padding:9px 12px;border:1px solid #cbd9d2;border-radius:8px;background:white;color:#163c35;font:15px DM;max-width:100%}
+#ai-feedback select,#ai-feedback textarea{width:100%;margin-top:5px}
+button.ai-primary{background:#175c4c;color:white;padding:10px 16px;border-radius:8px}
+@media(max-width:1060px){nav{flex-wrap:wrap}#views{order:3;width:100%;flex-wrap:wrap}}
+@media(max-width:680px){#ai-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#ai-metrics div{padding:12px;font-size:14px}#ai-metrics strong{font-size:26px}#views{gap:4px 12px}}

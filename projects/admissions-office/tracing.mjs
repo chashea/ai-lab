@@ -8,7 +8,7 @@ const roles=new Set([
 ]);
 
 // Keep the SDK's automatic response spans and exception objects out of the export.
-export function privateTracing(key) {
+export function privateTracing(key,waitUntil=()=>{}) {
   const isolated=new MultiTracingProcessor();
   const exporter=new OpenAITracingExporter({apiKey:key,maxRetries:2});
   return async function traceRun(role,execute) {
@@ -27,8 +27,8 @@ export function privateTracing(key) {
       span.end();
       await trace.end();
       // Export only the two isolated objects. A telemetry outage must not block reviews.
-      void exporter.export([trace,span],AbortSignal.timeout(8000))
-        .catch(()=>console.warn('Admissions trace export unavailable.'));
+      waitUntil(exporter.export([trace,span],AbortSignal.timeout(8000))
+        .catch(()=>console.warn('Admissions trace export unavailable.')));
     }
   };
 }
