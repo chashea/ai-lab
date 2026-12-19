@@ -15,3 +15,11 @@ for(const headers of [{},{'oai-authenticated-user-id':'example',Origin:'https://
   assert.equal(r.status,403);
 }
 console.log('Cloud assets and access checks passed');
+const requestDemo=visitor=>worker.fetch(new Request(base+'/api/office',{method:'POST',headers:{
+  Origin:base,'Content-Type':'application/json','X-Shea-Office':'1',...visitor},body:'{"action":"performanceDemo"}'}));
+assert.equal((await requestDemo({})).status,403);
+const demo=await (await requestDemo({'oai-authenticated-user-id':'test'})).json();
+assert.equal(demo.demo,true);
+assert.equal(demo.stats.decisions,14);
+assert.equal(demo.stats.overrides,2);
+assert.equal(demo.feedback.length,14);

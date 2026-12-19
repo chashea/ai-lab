@@ -56,22 +56,42 @@ export function reviewFeedback(data,id,api){
     button.disabled=true;
     try{
       const result=await api('feedback',{id,reviewId:sample.reviewId,rating:rating.value,extraction:extraction.value,note:note.value,topic:topic.value});
+      source='live';
+      $('ai-filter').value='all';
       form.hidden=true;
       status.textContent=result.status==='pending'?'Saved. Review the proposal in AI Performance.':'Feedback saved.';
     }catch(error){status.textContent=error.message;button.disabled=false;}
   };
 }
 
-let request=0;
+let request=0,source;
 export async function performanceTab(api){
   const sequence=++request;
   const message=$('ai-message'),metrics=$('ai-metrics'),list=$('ai-items'),filter=$('ai-filter');
+  metrics.replaceChildren();
+  list.replaceChildren();
+  filter.onchange=null;
   message.textContent='Loading review history…';
+  const switchTo=mode=>{
+    source=mode;
+    filter.value='all';
+    performanceTab(api);
+  };
+  $('ai-demo').onclick=()=>switchTo('demo');
+  $('ai-live').onclick=()=>switchTo('live');
   $('ai-refresh').onclick=()=>performanceTab(api);
   try{
-    const {stats:s,feedback,cards}=await api('performance');
+    let data=source==='demo'?await api('performanceDemo'):await api('performance');
     if(sequence!==request)return;
-    metrics.replaceChildren();
+    if(!source && !data.feedback.length && !data.stats.reviews && !data.stats.decisions)
+      data=await api('performanceDemo');
+    const {stats:s,feedback,cards,demo=false}=data;
+    if(sequence!==request)return;
+    source=demo?'demo':'live';
+    $('ai-demo').setAttribute('aria-pressed',demo);
+    $('ai-live').setAttribute('aria-pressed',!demo);
+    $('ai-source-note').textContent=demo?'Fictional Fall 2027 reviews · Read-only examples, separate from live metrics and AI memory.':'Live office activity · Measured reviews and saved officer feedback.';
+    $('guidance-help').hidden=demo;
     const metric=(title,value,caption)=>{
       const box=add(metrics,'div',title);
       add(box,'strong',value);
@@ -86,7 +106,7 @@ export async function performanceTab(api){
     message.textContent='';
     function render(){
       list.replaceChildren();
-      const items=feedback.filter(x=>filter.value==='all'||filter.value===x.status)
+      const items=feedback.filter(x=>filter.value==='overrides' ? x.compared && ['Admit','Waitlist','Deny'].includes(x.sample.outcome) && x.sample.outcome!==x.decision : filter.value==='all'||filter.value===x.status)
         .sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending'));
       if(!items.length){
         add(list,'h3',feedback.length?'No matching feedback':'Start with a transcript review');
@@ -96,14 +116,16 @@ export async function performanceTab(api){
         const item=add(list,'article','');
         const card=cards.find(x=>x.id===entry.topic&&x.version===entry.version);
         const head=add(item,'div','','bar');
-        add(head,'h3',card?.title||'Review feedback');
+        add(head,'h3',demo ? entry.applicant+' · '+(card?.title||'Review feedback') : card?.title||'Review feedback');
         add(head,'span',labels[entry.status],'ai-state '+entry.status);
-        add(item,'p',labels[entry.rating]+' · '+entry.application+' · '+new Date(entry.at).toLocaleString(),'note');
+        add(item,'p',labels[entry.rating]+' · '+(demo?entry.reviewer:entry.application)+' · '+new Date(entry.at).toLocaleString(),'note');
         add(item,'p','AI review · '+(entry.sample.outcome||routes[entry.sample.route]||'Manual review')+'   /   Officer · '+(entry.decision||'Pending'));
         if(entry.decision&&!entry.compared)add(item,'p','This review was not paired with the final decision for performance reporting.','note');
-        if(entry.note)add(item,'p','Private note · '+entry.note);
+        if(entry.compared && entry.sample.outcome && entry.sample.outcome!==entry.decision)add(item,'strong','Decision override','ai-override');
+        if(entry.note)add(item,'p',(demo?'Officer note · ':'Private note · ')+entry.note);
         if(entry.second)add(item,'p','Second reviewer · '+entry.second);
         if(card)add(item,'p',card.policy+' · v'+card.version+' · '+card.text,'ai-guidance');
+        if(demo)continue;
         function control(op,title){
           const button=add(item,'button',title,op==='approve'?'ai-primary':'');
           button.onclick=async()=>{

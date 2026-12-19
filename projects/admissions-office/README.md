@@ -202,3 +202,9 @@ The dashboard opens with two fictional drafts for approval and four applicants w
 Set `OFFICE_TRACING=metadata` in the standalone office environment and restart. Check `/health` for the configured mode. Open [Traces](https://platform.openai.com/traces) in the office key’s project and look for **Shea admissions**. Each live task produces a separate trace. The public static demo replays prepared results and sends no traces.
 
 For these office-generated traces, only random trace and span IDs, a fixed workflow and agent role, timestamps and generic failure status are exported. No applicant ID, prompts, model outputs, response IDs or raw errors are attached. This setting concerns telemetry. The model still receives the data needed for its task. Export is best effort and independent of review completion. Set `OFFICE_TRACING=off` or `OPENAI_AGENTS_DISABLE_TRACING=1` and restart to stop exports.
+
+## AI Performance demo
+
+Choose **AI Performance → Demo** to explore 14 simulated reviews paired with existing fictional Fall 2027 decisions. Use **Decision overrides** to compare the recommendations and officer notes. Example ratings, review times and guidance statuses are read-only. They never write to Azure or enter agent memory. The [fixture](fixtures/performance.mjs) uses the same calculations as the live dashboard.
+
+**Live** shows measured reviews and saved feedback. The tab opens in Demo when there is no live activity. Saving officer feedback switches the next visit to Live.

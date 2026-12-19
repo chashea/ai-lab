@@ -1,3 +1,4 @@
+import {demoPerformance} from '../fixtures/performance.mjs';
 import {feedbackAction} from '../feedback.mjs';
 import {cards,guidanceIndex,guidanceContext} from '../guidance.mjs';
 import OpenAI from 'openai';
@@ -38,6 +39,7 @@ export default {
     if(Number(request.headers.get('Content-Length'))>65536)return json({error:'Request too large.'},413);
     const body=await request.json().catch(()=>null);
     if(!body||typeof body.action!=='string')return json({error:'Invalid action.'},400);
+    if(!probe && body.action==='performanceDemo')return json(demoPerformance());
     let stage="identity";
     try{
       const access=await token(env);

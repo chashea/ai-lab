@@ -39,11 +39,15 @@
 </section>
 </main>
 <main id="ai-performance" hidden>
+<div id="ai-source" class="bar">
+<div role="group" aria-label="Performance data"><button id="ai-demo" aria-pressed="false">Demo</button><button id="ai-live" aria-pressed="false">Live</button></div>
+<span id="ai-source-note" role="status"></span>
+</div>
 <div id="ai-metrics" aria-label="AI review metrics"></div>
-<p class="note">Agreement compares the recorded AI recommendation with the officer’s final decision. Only new, comparable decisions count. Accuracy uses officer-checked transcripts. Timing uses the latest AI review per application. A dash means there is no qualifying data yet.</p>
+<p class="note">Agreement compares the recorded AI recommendation with the officer’s final decision. Only comparable decisions count. Accuracy uses officer-checked transcripts. Timing uses the latest AI review per application. A dash means there is no qualifying data yet.</p>
 <section>
-<div class="bar"><h2>Feedback and guidance</h2><select id="ai-filter" aria-label="Guidance status"><option value="all">All feedback</option><option value="pending">Needs approval</option><option value="approved">Active guidance</option><option value="logged">Feedback only</option><option value="dismissed">Dismissed</option><option value="retired">Retired</option></select><button id="ai-refresh">Refresh</button></div>
-<p class="note">Only approved policy reminders enter the OpenAI guidance store. Decisions and officer notes remain private. Retire a reminder to exclude it from future reviews.</p>
+<div class="bar"><h2>Feedback and guidance</h2><select id="ai-filter" aria-label="Guidance status"><option value="all">All feedback</option><option value="overrides">Decision overrides</option><option value="pending">Needs approval</option><option value="approved">Active guidance</option><option value="logged">Feedback only</option><option value="dismissed">Dismissed</option><option value="retired">Retired</option></select><button id="ai-refresh">Refresh</button></div>
+<p class="note" id="guidance-help">Only approved policy reminders enter the OpenAI guidance store. Decisions and officer notes remain private. Retire a reminder to exclude it from future reviews.</p>
 <p id="ai-message" role="status"></p><div id="ai-items"></div>
 </section></main>
 <main id="recruitment" hidden>
