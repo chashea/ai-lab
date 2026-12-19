@@ -34,11 +34,15 @@ export function outbox(files,deliver) {
     pending.add(key);
     try {
       const id = createHash('sha256').update(JSON.stringify([key,to,subject,body])).digest('hex');
-      const history = await files.history(key);
+      const history = files.history(key);
+      if (entry.outcome && history.some(e=>e.outcome && e.state==='sent')) return [200,{history,duplicate:true}];
+      if (entry.outcome && history.some(e=>e.outcome && ['pending','unknown'].includes(e.state))) {
+        return [409,{error:'Check the prior decision send in Resend before retrying.'}];
+      }
       const previous = history.find(event => event.id === id);
       if (previous?.state === 'sent') return [200,{history,duplicate:true}];
-      if (!await files.load(key)) return [404,{error:'Submission expired or deleted.'}];
-      const attempt = {id,to,subject,attemptedAt:new Date().toISOString()};
+      if (!files.applicant(key,true)) return [404,{error:'Transcript unavailable. Refresh the queue.'}];
+      const attempt = {id,to,subject,outcome:entry.outcome,attemptedAt:new Date().toISOString()};
       await files.log(key,{...attempt,state:'pending'});
       let result;
       try {

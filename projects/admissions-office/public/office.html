@@ -8,28 +8,68 @@
 <script type="module" src="/office.js"></script>
 </head>
 <body>
-<header><nav><strong>Shea University</strong><button id="add">＋ Add transcript</button></nav></header>
+<header><nav><strong>Shea University</strong><div id="views"><button id="overview" aria-pressed="true">Dashboard</button><button id="review" aria-pressed="false">Transcript review</button></div><button id="reload">↻ Refresh queue</button></nav></header>
 <div class="hero"><div><small>ADMISSIONS OFFICE &nbsp; / &nbsp; FALL 2027</small>
-<h1>Transcript review</h1><p>Check course records and resolve missing details.</p></div></div>
-<main>
-<aside>
-<div class="bar"><h2>Review queue</h2><button id="reload">Refresh</button></div>
-<p class="note" id="scope"></p>
+<h1>Admissions dashboard</h1><p id="subtitle">Track application reviews, final decisions and decision emails.</p></div></div>
+<div id="context"><p class="note" id="scope"></p><p class="note" id="synced" role="status"></p>
 <button id="login">Staff sign in ↗</button>
+</div>
+<main id="dashboard">
+<p id="dashboard-status" role="status">Loading applicant records…</p>
+<div id="stats" aria-label="Application totals"></div>
+<section id="directory">
+<div id="delivery"><b>Decision emails</b><div id="delivery-counts"></div></div>
+<div class="bar"><h2 id="listing">All applicants</h2><input type="search" id="lookup" aria-label="Search applicants or schools" placeholder="Search name or school"></div>
+<div class="scroll"><table aria-labelledby="listing">
+<thead><tr><th>Applicant</th><th>Review status</th><th>Final decision</th><th>Decision email</th></tr></thead>
+<tbody id="applicants"></tbody>
+</table></div>
+<p id="no-results" role="status" hidden>No matching applicants. <button id="reset-filters">Clear filters</button></p>
+<p class="note" id="legend">Select an applicant to open their transcript. Sent means Resend accepted the email. Simulated messages stay in this tab.</p>
+</section>
+</main>
+<main id="workspace" hidden>
+<aside>
+<div class="bar"><h2>Review queue</h2><span id="total"></span></div>
 <button id="next">Next unreviewed →</button><div id="queue"></div>
 </aside>
-<section>
+<section tabindex="-1">
 <p id="notice" role="status">Loading submissions…</p>
 <div id="report" hidden>
 <div class="bar"><h2 id="school"></h2><span id="mode"></span></div>
 <p class="note" id="summary"></p>
+<div id="route"><small>OFFICER SUMMARY</small><div id="recommendation" hidden><h3 id="proposed"></h3><p id="basis"></p></div><b id="suggestion"></b><p id="officer-summary"></p><p class="note" id="route-help"></p></div>
 <div class="date"><b id="heading"></b><ul id="checks"></ul><button id="draft">Draft applicant email ↗</button></div>
+<div id="policies">
+<h3>Shea policy references</h3>
+<p class="note" id="policy-status"></p>
+<div id="references"></div>
+</div>
+<div id="second">
+<div class="bar"><h3>Second review</h3><button id="assign">Add second reviewer</button></div>
+<div id="second-details"></div>
+<div id="pending-actions" hidden><button id="respond">Record feedback</button><button id="cancel-request">Cancel request</button></div>
+</div>
 <div id="history"></div>
 <div class="bar"><h3>Course record</h3><button id="source">Show original</button></div>
 <pre hidden id="original"></pre>
 <div class="scroll"><table><thead><tr><th>Term</th><th>Course</th><th>Grade</th><th>Credits</th></tr></thead><tbody></tbody></table></div>
 <p class="note">Select a course to see its source excerpt. Verify all entries before closing a review. These checks do not determine admission.</p>
-<div class="actions"><button id="remove" hidden>Delete file</button><button id="return">Reset status</button><button id="flag">Flag for follow-up</button><button id="complete">Mark reviewed</button></div>
+<div class="actions"><button id="return">Reset status</button><button id="flag">Flag for follow-up</button><button id="complete">Mark reviewed</button></div>
+<div id="decision-panel">
+<h3>Final admissions decision</h3>
+<p class="note" id="decision-help"></p>
+<button id="decision-draft" hidden>Draft decision email ↗</button>
+<form id="decision-form" hidden>
+<label>Staff decision<select id="outcome" required>
+<option value="">Choose an outcome</option><option>Admit</option><option>Waitlist</option><option>Deny</option>
+</select></label>
+<label>Staff member<input id="decider" maxlength="100" required></label>
+<label>Reason for decision<textarea id="reason" rows="3" maxlength="1000" required></textarea></label>
+<label><input type="checkbox" id="confirm-decision" required> I reviewed the full application independently and confirm this decision.</label>
+<button type="submit" id="record-decision">Record final decision</button>
+</form>
+</div>
 </div>
 </section>
 </main>
@@ -40,16 +80,18 @@
 <dialog id="mail" aria-labelledby="email-title">
 <div class="bar"><h2 id="email-title">Applicant follow-up</h2><button id="dismiss">Close ×</button></div>
 <p id="record-name"></p>
+<p class="note" id="letter-info" role="status" hidden></p>
 <div id="pick">
 <h3>Confirm missing information</h3>
 <p class="note">Check the original transcript first. Select only the items the applicant needs to provide.</p>
 <div id="items"></div>
 <label>Other missing information<input id="other" maxlength="180" placeholder="e.g. Spring 2026 course list"></label>
+<p class="note" id="draft-info" role="status"></p>
 <button class="primary" id="generate" disabled>Draft email</button>
 </div>
 <div id="edit" hidden>
 <button id="back">← Change items</button>
-<p class="note">Verify the applicant’s address and review the greeting and message before approving. Changes stay here until you close this window.</p>
+<p class="note"><strong id="draft-mode"></strong> Verify the applicant’s address and review the greeting and message before approving. Changes stay here until you close this window.</p>
 <label>To<input type="email" id="recipient" placeholder="applicant@example.edu" required autocomplete="off"></label>
 <label>Subject<input id="subject" required maxlength="160"></label>
 <label>Message<textarea id="message" required maxlength="6000" rows="12"></textarea></label>
@@ -58,15 +100,15 @@
 <p class="note" id="mail-status" role="status">Simulation only. No email will leave the portal.</p>
 </div>
 </dialog>
-<dialog id="intake" aria-labelledby="intake-title">
-<div class="bar"><h2 id="intake-title">Add transcript</h2><button id="close-intake">Close ×</button></div>
-<p class="note">Use fictional records only. Files, contact details and email history expire after one hour.</p>
-<form id="upload" autocomplete="off">
-<label>Applicant name<input id="full-name" required maxlength="100" placeholder="Alex Morgan"></label>
-<label>Email address<input id="email" type="email" required maxlength="254" placeholder="alex@example.org"></label>
-<label>Transcript · PDF up to 2 MB or TXT up to 32 KB<input type="file" accept=".pdf,.txt" required id="file"></label>
-<p role="status" id="upload-status"></p>
-<button id="save">Add to review queue</button>
+<dialog id="review-dialog" aria-labelledby="review-heading">
+<div class="bar"><h2 id="review-heading">Add second reviewer</h2><button id="close-review">Close ×</button></div>
+<p id="review-context"></p>
+<form id="review-form">
+<label id="reviewer-label">Reviewer name<input required id="reviewer" maxlength="100" placeholder="e.g. Morgan Chen"></label>
+<label><span id="note-label">What should they check? (optional)</span><textarea id="review-note" maxlength="1000" rows="4"></textarea></label>
+<p class="note" id="review-help"></p>
+<p id="review-error" role="alert"></p>
+<button type="submit" id="save-review">Request second review</button>
 </form>
 </dialog>
 </body></html>

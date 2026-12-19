@@ -20,7 +20,7 @@ test('both projects serve their pages, scripts, styles and shared fonts', async 
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
   for (const path of [
-    '/office', '/office.js', '/office.css', '/followup.js', '/campus.svg',
+    '/office', '/office.js', '/dashboard.js', '/office.css', '/followup.js', '/campus.svg',
     '/coach', '/coach.js', '/coach.css', '/assets/dm-sans.woff2',
     '/assets/playfair.woff2', '/assets/playfair-italic.woff2',
   ]) {

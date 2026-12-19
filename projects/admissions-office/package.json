@@ -1,0 +1,17 @@
+{
+  "name": "shea-admissions-office",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env.local server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@openai/agents": "0.24.0",
+    "openai": "7.79.0",
+    "zod": "4.6.7"
+  }
+}

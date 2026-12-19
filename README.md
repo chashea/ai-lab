@@ -1,6 +1,6 @@
 # AI Lab
 
-AI Lab is a collection of Node.js applications that use language models for specific tasks. The two projects share an HTTP server and a model adapter, so you can switch between local and hosted models in one place.
+AI Lab is a collection of Node.js applications that use language models for specific tasks. Admissions Office has its own HTTP server and transcript model adapter. Run it independently or launch both projects together.
 
 ## Projects
 
@@ -11,15 +11,27 @@ AI Lab is a collection of Node.js applications that use language models for spec
 
 ## Run locally
 
-Use Node.js 22.9 or later. Run `npm start` from the repository root to start both projects. No dependencies need installing.
+Use Node.js 22.13 or later. Before starting either launcher, install the office's pinned [OpenAI Agents SDK](projects/admissions-office/agents.mjs) dependencies from the repository root.
 
-For an offline demo, run `AI_PROVIDER=offline npm start` and open [Admissions Office](http://127.0.0.1:3000/). Select **Birch County College** and check the missing grade against the original transcript. Use fictional records only. See the [office guide](projects/admissions-office/README.md) for storage, staff access and optional live email.
+```sh
+npm ci --prefix projects/admissions-office
+```
+
+**Admissions Office alone** — Run `npm run office` or `node --env-file-if-exists=projects/admissions-office/.env.local projects/admissions-office/server.mjs`. Open [the standalone office](http://127.0.0.1:3100/office). See the [architecture diagrams](projects/admissions-office/ARCHITECTURE.md) and [office configuration](projects/admissions-office/README.md). The standalone server defaults to offline extraction and uses its own storage.
+
+**Both projects**
+
+Run `npm start` from the repository root to start both projects.
+
+For an offline demo, run `AI_PROVIDER=offline npm start` and open [Admissions Office](http://127.0.0.1:3000/). The queue loads fictional transcripts from local SQLite. Select **Jordan Lee** at Birch County College and check the missing grade against the original transcript. Use fictional records only. See the [office guide](projects/admissions-office/README.md) for storage, staff access and optional live email.
 
 To try the coach, configure a model below, restart the server and open [Practice Interview Coach](http://127.0.0.1:3000/coach). Select **Load example**, then **Get feedback**.
 
 ## Model configuration
 
-If you don't have `.env.local`, copy [.env.example](.env.example) to `.env.local`. Choose one provider and restart with `npm start`. Git ignores local credentials and uploaded records. When a model is enabled, the provider receives submitted interview answers or selected transcripts.
+For the combined launcher, the office adapter follows the root settings unless you set `OFFICE_AI_PROVIDER` in the root environment. For example, set `OFFICE_AI_PROVIDER=offline` to keep transcripts local while coaching uses a hosted model.
+
+If you don't have `.env.local`, copy [.env.example](.env.example) to `.env.local`. Choose one provider and restart with `npm start`. Git ignores local credentials and local databases. When a model is enabled, the provider receives submitted interview answers or selected transcripts.
 
 | Provider | Coaching | TXT review | PDF analysis |
 | --- | --- | --- | --- |
@@ -61,6 +73,6 @@ Existing setups without `AI_PROVIDER` still use OpenAI when a key is available. 
 
 ## Repository layout
 
-Each folder under [projects/](projects/) contains the project's server logic, tests and a `public/` folder for browser files. [server.mjs](server.mjs) routes requests to both projects, [ai.mjs](ai.mjs) handles model calls, and [public/assets/](public/assets/) holds shared fonts and licenses.
+Each folder under [projects/](projects/) contains the project's server logic, tests and a `public/` folder for browser files. [server.mjs](server.mjs) mounts the office handler alongside the coach. The coach uses [ai.mjs](ai.mjs). Admissions Office uses [its own model adapter](projects/admissions-office/model.mjs) and includes its own fonts and licenses.
 
-Run `npm test` for simulated provider and local HTTP tests. No credentials are needed. To add a provider, implement `generate` in [ai.mjs](ai.mjs). It accepts instructions, input, an optional document, an optional named schema and a token limit, and returns text or null for a refusal.
+Run `npm test` for simulated provider and local HTTP tests. No credentials are needed.

@@ -1,0 +1,37 @@
+[
+  {
+    "id": "sample-1",
+    "school": "Shea Valley High School",
+    "name": "Alex Morgan",
+    "email": "alex.morgan@example.org",
+    "file": "sample-1.txt"
+  },
+  {
+    "id": "sample-2",
+    "school": "Birch County College",
+    "name": "Jordan Lee",
+    "email": "jordan.lee@example.org",
+    "file": "sample-2.txt"
+  },
+  {
+    "id": "sample-3",
+    "school": "Green Hill Academy",
+    "name": "Sam Rivera",
+    "email": "sam.rivera@example.org",
+    "file": "sample-3.txt"
+  },
+  {
+    "id": "sample-4",
+    "school": "Cedar Brook Academy",
+    "name": "Taylor Chen",
+    "email": "taylor.chen@example.org",
+    "file": "sample-4.txt"
+  },
+  {
+    "id": "sample-5",
+    "school": "West Pine High School",
+    "name": "Riley Parker",
+    "email": "riley.parker@example.org",
+    "file": "sample-5.txt"
+  }
+]

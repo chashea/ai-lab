@@ -1,0 +1,2 @@
+Shea University | Fall 2027 | Fictional policy SU-101 | Course details
+Each course entry should show the term, course title, grade or in-progress status, and credits. For a blank grade, verify whether the course is still in progress before requesting an updated transcript. Never infer a grade from the GPA.
