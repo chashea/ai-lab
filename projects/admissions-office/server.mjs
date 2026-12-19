@@ -1,3 +1,5 @@
+import {siteStore} from './site-store.mjs';
+import {recordHandler} from './record-handler.mjs';
 import {randomUUID} from 'node:crypto';
 import {azureHandler,storage as cloudStorage,managedToken} from './azure/storage.mjs';
 import {startRechecks} from './rechecks.mjs';
@@ -64,15 +66,37 @@ export function authorizedOwner(headers,owner) {
 }
 
 export function createOfficeHandler({
-  azure,
+  azure,siteOrigin,
   provider = createTranscriptProvider(), storageDir = storage, staffKey = process.env.OFFICE_KEY,
 } = {}) {
+  if (siteOrigin && (azure || !/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.chatgpt\.site$/.test(siteOrigin)))
+    throw Error('Use the exact private Site origin');
+  const siteDb=siteOrigin ? siteStore(storageDir) : null;
+  const siteKey=siteDb ? randomUUID() : null;
   const files = azure ? null : vault(storageDir);
   const stopRechecks=azure ? null : startRechecks(files,provider);
   if (azure) staffKey=randomUUID();
-  const makeHandler=store=>office(store,staffKey,provider.draft,provider.search,provider.draftDecision,provider.checkActivities,provider.advise,provider.engine);
+  const makeHandler=(store,key=staffKey)=>office(store,key,provider.draft,provider.search,provider.draftDecision,provider.checkActivities,provider.advise,provider.engine);
   const handleOffice=azure ? azureHandler(azure.db,makeHandler,provider) : makeHandler(files);
+  const handleSite=siteDb && recordHandler(siteDb,store=>makeHandler(store,siteKey),provider,undefined,true);
   async function handle(request,response) {
+    const fromSite=request.url==='/api/site';
+    if(fromSite){
+      const h=request.headers;
+      if(!handleSite || request.socket.remoteAddress!=='127.0.0.1' ||
+        h.host!=='127.0.0.1:'+request.socket.localPort || h.origin!==siteOrigin)
+        return sendJson(response,403,{error:'Use the authorized private dashboard on this Mac.'});
+      response.setHeader('Vary','Origin');
+      response.setHeader('Access-Control-Allow-Origin',siteOrigin);
+      if(request.method==='OPTIONS'){
+        response.writeHead(204,{'Access-Control-Allow-Methods':'POST',
+          'Access-Control-Allow-Headers':'Content-Type, X-Shea-Office',
+          'Access-Control-Allow-Private-Network':'true','Access-Control-Max-Age':'300'});
+        return response.end();
+      }
+      if(h['x-shea-office']!=='1' || request.method!=='POST')
+        return sendJson(response,403,{error:'Invalid dashboard request.'});
+    }
     if (azure) {
       response.setHeader('Cache-Control','private, no-store');
       if(!authorizedOwner(request.headers,azure.owner))return sendJson(response,403,{error:'Owner access required.'});
@@ -84,7 +108,7 @@ export function createOfficeHandler({
     response.setHeader('Referrer-Policy', 'no-referrer');
     response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     const pathname = request.url.split('?')[0];
-    const isOffice = pathname === '/api/office';
+    const isOffice = fromSite || pathname === '/api/office';
     if (pathname === '/health' && request.method === 'GET') {
       return sendJson(response,200,{status:'ok',service:'admissions-office',agents:Boolean(provider.engine),engine:provider.engine,tracing:provider.tracing ? 'metadata' : 'off',policySearch:Boolean(provider.search)});
     }
@@ -117,7 +141,9 @@ export function createOfficeHandler({
     });
     try {
       const body = await readJson(request,{limit:40000,subject:'admissions'});
-      const [status,data] = await handleOffice(body,azure ? {'x-office-key':staffKey} : request.headers,provider.generate,controller.signal);
+      const [status,data] = fromSite
+        ? await handleSite(body,{'x-office-key':siteKey},provider.generate,controller.signal)
+        : await handleOffice(body,azure ? {'x-office-key':staffKey} : request.headers,provider.generate,controller.signal);
       if (body?.action === 'review' && data.mode === 'AI' && provider.model) {
         data.model = provider.model;
         data.engine = provider.engine;
@@ -129,7 +155,7 @@ export function createOfficeHandler({
       return sendJson(response,502,{error:'The office request was interrupted. Check the record before retrying.'});
     }
   }
-  return {handle,close:()=>{stopRechecks?.();files?.close();}};
+  return {handle,close:()=>{stopRechecks?.();files?.close();siteDb?.close();}};
 }
 
 export function createApp(options) {
@@ -164,7 +190,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
        !config.OFFICE_AI_API_KEY || !config.OFFICE_POLICY_STORE_ID) throw Error('Incomplete cloud configuration');
     azure={db:cloudStorage(config.SHEA_STORAGE,managedToken(config)),owner:config.SHEA_OWNER,origin:config.SHEA_ORIGIN};
   }
-  const server = createApp({provider:createTranscriptProvider(config),azure});
+  const siteOrigin=config.OFFICE_SITE_ORIGIN?.trim();
+  if(siteOrigin && (host!=='127.0.0.1' || port!==3100))throw Error('The private Site requires 127.0.0.1:3100.');
+  const server = createApp({provider:createTranscriptProvider(config),azure,siteOrigin});
   if (azure) {
     // Read-only deployment check, no model calls or record changes.
     void (async()=>{

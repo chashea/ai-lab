@@ -21,7 +21,7 @@ flowchart LR
 | Standalone, recommended | `npm run office` starts [server.mjs](server.mjs) on `127.0.0.1:3100`. It loads the office directory's `.env.local`. Only `OFFICE_AI_*` selects a model. | This directory's `.admissions-data/` |
 | Combined lab | `npm start` starts the repository server on `127.0.0.1:3000`. It mounts the same office handler in process. The office adapter uses the root provider settings unless `OFFICE_AI_PROVIDER` is set in the root environment. | Repository root's `.admissions-data/` |
 
-The [private Azure deployment](azure/README.md) uses Container Apps with an owner-only Microsoft Entra policy. Its [storage adapter](azure/storage.mjs) reads application state from Azure Table Storage and transcript bytes from private blobs. The server validates each fictional document against a clean fixture and commits workflow changes with an entity version check. The SQLite database in this cloud process exists only in memory during fixture initialization.
+The private dashboard uses OpenAI Sites for static assets. The browser requests the local service directly. The opt-in bridge accepts JSON POSTs on loopback with the exact Site origin, expected host and a custom header. Origin checks isolate browsers. Local processes still need to be trusted. There is no inbound tunnel. The [SQLite adapter](site-store.mjs) stores application state and transcript files on the Mac. The [record handler](record-handler.mjs) validates documents against fictional fixtures and uses version checks to prevent stale approvals. The previous Azure deployment is retired.
 
 The two local launch modes use separate SQLite files. The submitting backend and the office must use the same file.
 

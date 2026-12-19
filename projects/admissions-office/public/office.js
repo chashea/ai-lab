@@ -9,6 +9,8 @@ let job;
 let report;
 let staff = false;
 let azure = false;
+const siteMode=document.documentElement.hasAttribute('data-local-office');
+if (siteMode) $('#login').hidden=true;
 
 const when = value => new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'long'});
 const demoLog = id => JSON.parse(sessionStorage.getItem('portal-'+id) || '[]')
@@ -24,9 +26,19 @@ function add(parent,tag,text) {
 async function api(action,fields = {},signal) {
   const headers = {'Content-Type':'application/json'};
   if (key) headers['x-office-key'] = key;
-  const r = await fetch('/api/office',{method:'POST',headers,body:JSON.stringify({action,...fields}),signal});
+  if (siteMode) headers['X-Shea-Office']='1';
+  let r;
+  try {
+    r=await fetch(siteMode ? 'http://127.0.0.1:3100/api/site' : '/api/office',{
+      method:'POST',headers,body:JSON.stringify({action,...fields}),signal,
+      credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'});
+  } catch(error) {
+    if(!siteMode || signal?.aborted)throw error;
+    throw Error('Cannot reach the local office. Open this Site on the Mac running the admissions service, allow local network access and select Refresh queue.');
+  }
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || 'Request failed.');
+  if (siteMode && action==='list' && (!data.staff || !data.localSite)) throw Error('Unexpected local office configuration.');
   return data;
 }
 import {dashboard,metrics,deliveries,followups,gapLabels,demoFollowup} from './dashboard.js';
@@ -201,7 +213,7 @@ function queue() {
 function showHistory() {
   const box = $('#history');
   box.replaceChildren();
-  $('#resubmit').hidden = (staff && !azure) || current.portal?.kind!=='followup' || !corrected[current.id] || Boolean(current.decision || (current.recheck && !current.recheck.partial));
+  $('#resubmit').hidden = (staff && !azure && !siteMode) || current.portal?.kind!=='followup' || !corrected[current.id] || Boolean(current.decision || (current.recheck && !current.recheck.partial));
   $('#partial').hidden=$('#resubmit').hidden || current.id!=='sample-2' || Boolean(current.recheck);
   const banner=$('#reviewed-docs');
   banner.hidden=!current.recheck;
@@ -425,8 +437,8 @@ $('#resubmit').onclick=()=>simulateReturn(false);
 $('#partial').onclick=()=>simulateReturn(true);
 async function simulateReturn(partial) {
   const r=current;
-  if ((staff && !azure) || !r || r.decision || (r.recheck && !r.recheck.partial) || !corrected[r.id] || r.portal?.kind!=='followup') return;
-  if (azure) {
+  if ((staff && !azure && !siteMode) || !r || r.decision || (r.recheck && !r.recheck.partial) || !corrected[r.id] || r.portal?.kind!=='followup') return;
+  if (azure || siteMode) {
     $('#resubmit').disabled=$('#partial').disabled=true;
     notice.textContent='Re-reviewing the fictional transcript with the hosted agent…';
     try {
@@ -492,7 +504,7 @@ async function refresh() {
   current = null;
   records = [];
   queue();
-  $('#scope').textContent = '';
+  $('#scope').textContent = siteMode ? 'Connecting to local records…' : '';
   $('#synced').textContent = '';
   $('#total').textContent = '';
   $('#login').textContent = key ? 'Return to demo' : 'Staff sign in ↗';
@@ -523,14 +535,19 @@ async function refresh() {
       ? 'Recording a decision keeps it private until you approve and post the message.'
       : 'Open an application to post an update. Demo messages and decisions stay in this tab.';
     $('#delivery b').textContent = 'Applicant portal';
-    $('#scope').textContent = azure ? 'Private office · Azure · Fictional records only' : staff ? 'Staff inbox · Portal connected to SQLite' : 'Demo queue · Simulated applicant portal';
+    $('#scope').textContent = siteMode ? 'Private office · Local records · OpenAI-hosted agent' : azure ? 'Private office · Azure · Fictional records only' : staff ? 'Staff inbox · Portal connected to SQLite' : 'Demo queue · Simulated applicant portal';
     $('#total').textContent = records.length;
     $('#synced').textContent = (azure ? 'Azure' : 'SQLite')+' · Last checked ' + new Date().toLocaleTimeString();
     queue();
     $('#dashboard-status').textContent = records.length ? '' : 'No applicants in this queue.';
     if (!records.length) notice.textContent = 'No transcripts in the repository. Refresh the queue to check for new records.';
     else notice.textContent = 'Select a transcript to review. Only the selected document is sent to the configured model.';
-  } catch (e) { if (!signal.aborted) $('#dashboard-status').textContent = notice.textContent = e.message; }
+  } catch (e) {
+    if (!signal.aborted) {
+      if(siteMode) $('#scope').textContent='Local office disconnected';
+      $('#dashboard-status').textContent = notice.textContent = e.message;
+    }
+  }
 }
 $('#source').onclick = async () => {
   if (report.text) {
@@ -1009,7 +1026,7 @@ decisionForm.onsubmit = async event => {
 // Poll metadata only. Keep the displayed record's revision intact so stale edits fail safely.
 let polling=false;
 setInterval(async()=>{
-  if (!staff || (!key && !azure) || polling || document.hidden) return;
+  if (!staff || (!key && !azure && !siteMode) || polling || document.hidden) return;
   const existing=records;
   polling=true;
   try {

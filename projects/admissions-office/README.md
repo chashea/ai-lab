@@ -2,9 +2,13 @@
 
 [Architecture and data flow](ARCHITECTURE.md) · [Server](server.mjs) · [Transcript model adapter](model.mjs)
 
-## Private Azure office
+## Private dashboard on OpenAI Sites
 
-The [Azure deployment](azure/README.md) runs the private dashboard, application records and fictional transcript archive in East US 2. The public portfolio demo stays separate. Use the Azure app URL to sign in through Microsoft Entra. No local server is needed for that deployment.
+Open the [private office](https://shea-office.cshea15.chatgpt.site/) on the Mac holding the records. Double-click [Start Admissions Office.command](Start%20Admissions%20Office.command) to start the local service and open the dashboard. Keep the service running while using the Site. If the browser asks, allow local network access for this Site and select **Refresh queue**. The public portfolio demo stays separate.
+
+The owner-only Site contains the dashboard assets. Its browser client calls the Mac at `127.0.0.1:3100/api/site`. SQLite holds the 26 fictional records, portal activity and 31 transcript versions in `.admissions-data/site.sqlite`. Back up this file after stopping the service. The existing standalone SQLite workspace remains separate. The local service sends selected review inputs to the hosted agent, searches the OpenAI vector store and emits metadata-only monitoring traces.
+
+Set `OFFICE_SITE_ORIGIN` in the office's ignored `.env.local` to the exact private Site origin, without a trailing slash. Only use a Site you control and keep its access owner-only. Leave this option unset to disable the bridge. Run `node build-site.mjs` here to stage browser assets only, then run `node check.mjs` in `.admissions-data/private-office-site`. Publish that directory through the private Sites workflow. Never include local databases or environment files.
 
 ## Run independently
 

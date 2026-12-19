@@ -1,4 +1,6 @@
-# Private Azure deployment
+# Archived Azure deployment
+
+This deployment was retired after the move to [OpenAI Sites and local SQLite](../README.md). The following notes document the former environment. Its resources and Entra registration have been removed.
 
 The private office runs independently of the local server and the public, precomputed portfolio demo. In the Azure portal, open the container app in resource group `rg-shea-admissions` and use its application URL. Sign in as the designated Microsoft Entra account. A cold start may take a little time.
 
