@@ -2,35 +2,18 @@
 
 [Run the office](README.md) · [Server](server.mjs) · [Model adapter](model.mjs) · [Workflow](office.mjs)
 
-The office helps staff find gaps in a transcript and prepare a follow-up email. The model extracts course records. Deterministic checks flag possible omissions. **Staff verify the evidence, decide what to request and approve the exact message.** The model has no tool for sending mail or making an admissions decision.
-
-## System boundaries
-
-The standalone application runs as one Node.js process. Its server, browser assets, model adapter, tests and configuration live in this directory. Install its locked dependencies with `npm ci` in this directory. It can run independently of the coach or a hosted model. Node provides embedded SQLite.
+The office reads submitted applications, checks transcripts and prepares portal updates for staff approval. Only the assigned application receives the approved message.
 
 ```mermaid
-flowchart TB
-    Staff["Admissions staff"] --> UI["Browser · /office"]
-    UI -->|"POST /api/office"| HTTP
-    subgraph Service["Admissions Office · Node.js"]
-        HTTP["server.mjs · routes and request limits"] --> Office["office.mjs · access and review"]
-        Office --> Model["model.mjs · provider selection"]
-        Office -->|"Fixed policy topics"| Index[("OpenAI vector store · fictional policies")]
-        Index -->|"Verified passages"| Reader
-        Model --> Reader["SDK · Transcript reader"]
-        Office -->|"Selected gaps only"| Writer["SDK · Admissions correspondence"]
-        Office -->|"Recorded outcome only"| Letter["SDK · Decision correspondence"]
-        Letter -.->|"Closing sentence"| AI
-        Office --> Checks["TXT parser and evidence checks"]
-        Office --> Vault["transcripts.mjs · SQLite queries"]
-        Office -->|"Approved staff send"| Mail["mail.mjs · validation and deduplication"]
-        Mail -->|"Attempt and result"| Vault
-    end
-    Vault --> Disk[(".admissions-data/office.sqlite")]
-    Reader -.->|"Document"| AI["OpenAI Responses"]
-    Writer -.->|"Separate draft request"| AI
-    Model -.->|"Optional TXT alternative"| Other["Ollama or chat endpoint"]
-    Mail -.->|"Optional plain-text email"| Resend["Resend"]
+flowchart LR
+  Portal[Existing admissions portal] -->|Application and transcript| Adapter[Trusted database adapter]
+  Adapter --> DB[(SQLite)]
+  DB --> Office[Admissions Office]
+  Office -->|Selected records| Agents[OpenAI-hosted Agents API]
+  Agents -->|Findings and drafts| Office
+  Office --> Staff[Officer review]
+  Staff -->|Approved message| Updates[(Portal updates)]
+  Updates -->|Status and message history| Portal
 ```
 
 | Launch mode | Listener and configuration | Storage |
@@ -38,76 +21,17 @@ flowchart TB
 | Standalone, recommended | `npm run office` starts [server.mjs](server.mjs) on `127.0.0.1:3100`. It loads the office directory's `.env.local`. Only `OFFICE_AI_*` selects a model. | This directory's `.admissions-data/` |
 | Combined lab | `npm start` starts the repository server on `127.0.0.1:3000`. It mounts the same office handler in process. The office adapter uses the root provider settings unless `OFFICE_AI_PROVIDER` is set in the root environment. | Repository root's `.admissions-data/` |
 
-The launch modes have separate queues. A running standalone server does not receive traffic from the combined launcher. Run one process per storage directory. SQLite persists staff review state. Send locks live in process memory.
+The [private Azure deployment](azure/README.md) uses Container Apps with an owner-only Microsoft Entra policy. Its [storage adapter](azure/storage.mjs) reads application state from Azure Table Storage and transcript bytes from private blobs. The server validates each fictional document against a clean fixture and commits workflow changes with an entity version check. The SQLite database in this cloud process exists only in memory during fixture initialization.
 
-## From transcript to follow-up
+The two local launch modes use separate SQLite files. The submitting backend and the office must use the same file.
 
-```mermaid
-sequenceDiagram
-    actor Staff
-    participant UI as Browser
-    participant API as Office server
-    participant Files as SQLite
-    participant Model as Model adapter
-    participant Mail as Resend
-    Staff->>UI: Open office or refresh queue
-    UI->>API: list
-    API->>Files: Query queue metadata by scope
-    API-->>UI: Names, schools, IDs and workflow state
-    Staff->>UI: Select transcript
-    UI->>API: review selected ID
-    API->>Files: Read one transcript by ID and scope
-    opt Policy store configured
-        API->>Model: Search vector store using fixed topics
-        Model-->>API: Policy text and filenames
-        API->>API: Match passages against local source files
-    end
-    opt Model enabled and format supported
-        API->>Model: Document, verified policies and course schema
-        Model-->>API: Extracted rows and GPA line
-    end
-    API->>API: Validate evidence, apply fallback and flag gaps
-    API-->>UI: Report, applicant and email history
-    opt Second reviewer requested
-        UI->>API: Assign reviewer and record feedback
-        API->>Files: Save changes if revision matches
-    end
-    opt Staff finalize after completing review
-        Staff->>UI: Select outcome and confirm rationale
-        UI->>API: decision with current revision
-        API->>Files: Save once and lock staff review
-        UI->>API: decisionDraft
-        API->>Files: Read final outcome and applicant
-        API->>Model: Recorded outcome only
-        API-->>UI: Editable decision email for separate approval
-    end
-    Staff->>UI: Confirm missing items
-    UI->>API: draft with selected items
-    opt OpenAI enabled
-        API->>Model: New run with selected items only
-        Model-->>API: Introduction and next step
-    end
-    API-->>UI: Assemble personalized editable draft
-    Staff->>UI: Verify recipient and approve
-    alt Simulation
-        UI->>UI: Record simulated time in this tab
-    else Staff chooses live send
-        UI->>API: send with approved fields
-        API->>Files: Check history and log pending attempt
-        API->>Mail: Send once with an idempotency key
-        Mail-->>API: Acceptance ID or error
-        API->>Files: Update attempt outcome
-        API-->>UI: Updated history
-    end
-```
+## Hosted agent and office server
 
-**Example.** Birch County College lists Public Speaking with three credits and a blank grade. The reviewer selects the course to check the source line. If the grade is missing, they select that item for the draft. An unrelated alert about the unofficial copy stays out of the email unless selected.
+[agents.mjs](agents.mjs) defines the task-specific instructions, output schemas and validation checks. [hosted.mjs](hosted.mjs) invokes the saved agent with the configured project key and an isolated, network-disabled OpenAI workspace. Each task starts a fresh session, accepts only a completed root turn and validates the structured result locally. If the stream ends unexpectedly, the adapter checks the saved turn before attempting to read its result. It never resubmits the input automatically.
 
-## OpenAI Agents SDK
+The server retains session and turn IDs in memory for reconciliation and cleanup. It requests session deletion in a finally block, cancels conflicting active work and retries cleanup. Inactivity expiry provides an additional limit. The application trace records only role, timing, generated IDs and generic errors. Managed sessions can contain input, output and platform diagnostics during their lifetime.
 
-[agents.mjs](agents.mjs) uses an explicitly configured OpenAI client and a Runner with tracing disabled. Three independent single-turn agents use Responses with `store: false`. There is no shared conversation, model handoff or agent-callable action. The office server coordinates steps so a human can review the source and choose which items to request before the second run. The default standalone OpenAI model is GPT-5.4 mini.
-
-The reader uses the course schema and an SDK output guardrail to check evidence. The writer receives the selected labels and any custom item as JSON, without the original file or separate contact fields. A Zod schema limits its output to an introduction and one of three next steps. Basic text checks reject common link, date and decision language. They cannot guarantee accuracy. Staff review remains required. Invalid or unavailable drafting falls back to the local template. [SDK tests](agents.test.mjs) exercise the agents with simulated HTTP responses.
+The hosted writer sees document categories. The office inserts names and exact items locally. Human reviewers retain all authority over decisions and publication. The agent has no database credentials or tools for updating the portal. Without a saved ID, the SDK runner uses Responses with `store: false` and automatic tracing disabled. See [hosted tests](hosted.test.mjs) and [SDK tests](agents.test.mjs).
 
 ## Extraction and failure handling
 
@@ -117,7 +41,8 @@ The reader uses the course schema and an SDK output guardrail to check evidence.
 | --- | --- | --- |
 | `offline` (standalone default) | Local parser | Manual inspection |
 | `ollama` or `chat` | Structured model response | Manual inspection. No PDF request leaves the server. |
-| `openai` | Responses API text input | Responses API file input with a compatible model |
+| `openai` with saved agent | Hosted session input | Inline PDF in the isolated workspace |
+| `openai` without saved agent | Responses API text input | Responses API file input with a compatible model |
 
 [office.mjs](office.mjs) accepts up to 100 model rows. Each carries a term, course, grade, credits and evidence excerpt. For TXT, the server checks that the excerpt, term and reported GPA line occur in the document. It checks that course, grade and credit strings occur in the excerpt. These checks cannot prove completeness or the association between a term and a course. PDF excerpts require comparison with the original.
 
@@ -132,38 +57,98 @@ If the model is unavailable or its output fails validation, TXT falls back to a 
 | `list` | Returns queue metadata without email addresses or documents. A valid `X-Office-Key` selects the staff scope. Anonymous requests see only demo records. |
 | `review`, `original` | Review reads an accessible record. The original action returns PDF bytes. TXT source is included in the report. |
 | `secondReview` | Staff can assign or edit a reviewer, cancel a pending request or record feedback. Changes require the current record revision. Demo actions run locally using the same [transition rules](public/second-review.js). |
-| `status` | Staff set Unreviewed, Follow-up or Reviewed. Demo changes stay in the tab. Review status does not authorize sending. |
+| `status` | Staff set Unreviewed, Follow-up or Reviewed. Demo changes stay in the tab. Review status does not authorize posting. |
 | `decision` | Staff only. Requires Reviewed status, no pending review, current revision, explicit confirmation, reviewer, outcome and rationale. Locks further review changes. |
-| `decisionDraft` | Staff letters use the SQLite decision. Demo previews use the tab outcome and cannot send. The agent writes a closing and the server supplies the decision paragraph and contact details. |
-| `draft` | Requires an accessible record and at least one selected item. Returns an editable draft with its source label. No mail service is called. |
-| `send` | Requires staff access, configured mail, an accessible record, valid fields and explicit approval. |
+| `decisionDraft` | Staff letters use the SQLite decision. Demo previews use the tab outcome and cannot publish to SQLite. The agent writes a closing and the server supplies the decision paragraph and contact details. |
+| `draft` | Requires an accessible record and at least one selected item. Returns an editable draft with its source label.  |
+| `publish` | Staff only. Checks the application revision, explicit approval, message type and decision wording before posting. |
 
-[transcripts.mjs](transcripts.mjs) initializes the [SQLite schema](schema.sql) and seeds two independent copies of the [fictional records](fixtures/records.json) on first startup. Each immutable document has its own ID. Use a new ID for a replacement. The office API cannot insert or delete transcripts. A refresh reads the latest committed records in receipt order without calling the model. The reader receives the entire selected document by exact ID. [Policy retrieval](policies.mjs) calls the [OpenAI vector store search API](https://developers.openai.com/api/docs/guides/retrieval) with fixed topics. Only the five allowlisted fictional policies are indexed. Results must match the bundled filename and full passage after whitespace normalization. Retrieved IDs constrain the reader schema. The server matches citations to observed issues and distinguishes reader selections from checklist matches. PDF official-copy flags require manual verification.
+[transcripts.mjs](transcripts.mjs) initializes the [SQLite schema](schema.sql) and seeds two independent copies of the [fictional records](fixtures/records.json) on first startup. Each immutable document has its own ID. Use a new ID for a replacement. The office API cannot insert or delete transcripts. A refresh reads the latest committed records in receipt order without calling the model. The reader receives the entire selected document by exact ID. [Policy retrieval](policies.mjs) calls the [OpenAI vector store search API](https://developers.openai.com/api/docs/guides/retrieval) with fixed topics. Only the nine allowlisted fictional policies are indexed. Results must match the bundled filename and full passage after whitespace normalization. Retrieved IDs constrain the reader schema. The server matches citations to observed issues and distinguishes reader selections from checklist matches. PDF official-copy flags require manual verification.
 
-The reader suggests a document review route, prioritizes policy IDs and selects an evidence line. The officer summary uses verified course rows and fixed guidance for those IDs. An unmatched evidence line falls back to the first verified issue. Missing policies, extraction failure, PDF input, mismatched course counts or conflicting checks force manual verification. [SU-201](policies/SU-201.txt) is supplied only for exact matches to the bundled fictional IDs, contacts, schools and transcript bytes when all five passages are available. The reader returns a separate proposed outcome and verbatim GPA evidence. [The verifier](recommendation.mjs) requires a final transcript with matching course fields, no unresolved checks and a matching GPA band. The server renders the rationale from these facts. On disagreement the officer sees a manual review prompt. The suggestion never writes status or preselects a staff outcome. The staff decision is independent and stored in SQLite with reviewer, reason and timestamp via a revision-checked update. Demo decisions stay in session storage. A shared key and self-reported identity are insufficient for a production approval workflow.
+The reader suggests a document review route, prioritizes policy IDs and selects an evidence line. The officer summary uses verified course rows and fixed guidance for those IDs. An unmatched evidence line falls back to the first verified issue. Missing policies, extraction failure, PDF input, mismatched course counts or conflicting checks force manual verification. [SU-201](policies/SU-201.txt) is supplied only for exact matches to the bundled fictional IDs, contacts, schools and transcript bytes when all nine passages are available. The reader returns a separate proposed outcome and verbatim GPA evidence. [The verifier](recommendation.mjs) requires a final transcript with matching course fields, no unresolved checks and a matching GPA band. The server renders the rationale from these facts. On disagreement the officer sees a manual review prompt. The suggestion never writes status or preselects a staff outcome. The staff decision is independent and stored in SQLite with reviewer, reason and timestamp via a revision-checked update. Demo decisions stay in session storage. A shared key and self-reported identity are insufficient for a production approval workflow.
 
-The transcripts table stores the source bytes, contact fields and workflow state. Conditional updates check the staff scope and revision. Pending reviews block the Reviewed status until completion or cancellation. Reviewer names are self-reported. Notes stay out of model input and applicant drafts. The mail_events table stores one row per live send attempt. Staff changes persist across restarts. Demo changes and simulated email stay in browser session storage.
+The staff record holds application fields, transcript bytes and private review state. Internal status changes, reviewer comments and recorded decisions never publish automatically. The dashboard queries the latest published status and timestamp without loading message bodies.
 
-## Dashboard
+## Portal publication
 
-[dashboard.js](public/dashboard.js) groups the scoped queue by outstanding review, reviewed without a decision, or final outcome. SQLite selects the latest mail event matching the recorded outcome and returns its state and timestamps without the address, subject or message. The browser merges tab-local demo activity. Opening, searching and filtering the dashboard require no transcript bytes or model calls. Each record represents one fictional applicant. A multi-document source would need a stable application ID for deduplication.
+[portal.mjs](portal.mjs) accepts trusted backend submissions into the staff queue. Each transcript ID doubles as the application ID. A portal must authenticate and authorize that ID before reading its data. The adapter accepts TXT or PDF bytes with application metadata. This integration has no anonymous intake or applicant endpoint.
 
-## Email guarantees and limits
-
-[followup.js](public/followup.js) assembles the email on the server from the confirmed items, optional SDK wording and locally stored contact fields. Editing the recipient, subject or body clears approval. [office.js](public/office.js) handles simulation locally. **Model access and live email are independent.** Offline extraction can coexist with live email.
-
-[mail.mjs](mail.mjs) hashes the record ID, recipient, subject and body to identify an exact repeat. It blocks concurrent sends for the same record within the process, suppresses previously accepted duplicates and reuses the hash for provider retries. For finalized records the server verifies the revision, recipient, decision mail type and required outcome paragraph. It suppresses subsequent decision sends after acceptance and blocks retries of unconfirmed attempts. A human must still check edited text for consistency. There is no background retry worker.
-
-| Logged outcome | Meaning and next action |
-| --- | --- |
-| `sent` | The server recorded the time it received a Resend acceptance ID. Inbox delivery remains unverified. |
-| `failed` | The provider rejected the request. Check sender configuration and recipient before retrying. |
-| `pending` or `unknown` | Confirmation is missing. Check Resend before retrying, especially before editing the message and changing its request key. |
-
-The local log stores the recipient, subject, hash, timestamps, state and available provider ID. It omits the email body. Deleting local history cannot recall an email or erase provider-side data.
+The initial status is Application received. Approved updates set Under review, requests set Action required, and an approved decision sets Admitted, Waitlisted or Denied. A transaction appends the approved title, body, timestamp and status to `portal_updates` and increments the application revision. A unique index permits one decision release. The `applicant_portal` view exposes the latest approved status. The server-side `portalApplication(id)` also supplies the published message history. Historical mail logs from older installations stay separate. The static site simulates posts in session storage.
 
 ## Deployment limits and verification
 
-This single-process prototype is for fictional records. The shared key cannot identify individual reviewers, and approval is a client assertion. Before processing real records, add institutional sign-in, role checks, server-recorded approvals bound to message content, encrypted storage, document validation, rate limits and audited retention. Multiple workers would need shared state and transactional coordination for sends.
+This single-process prototype is for fictional records. The shared key cannot identify individual reviewers, and approval is a client assertion. Before processing real records, add institutional sign-in, role checks, server-recorded approvals bound to message content, encrypted storage, document validation, rate limits and audited retention. Multiple workers would need shared state and transactional coordination for updates.
 
-Run `node --test projects/admissions-office/*.test.mjs` from the repository root. [Workflow tests](admissions.test.mjs) exercise access separation, evidence checks, approval, failed sends and duplicate suppression. [Adapter tests](model.test.mjs) use simulated endpoints to check credential isolation, document formats and incomplete responses.
+Run `node --test projects/admissions-office/*.test.mjs` from the repository root. [Workflow tests](admissions.test.mjs) exercise access separation, evidence checks, approval, stale publication requests and duplicate suppression. [Adapter tests](model.test.mjs) use simulated endpoints to check credential isolation, document formats and incomplete responses.
+
+
+## Transcript supplement
+
+On selection the office reads the full SQLite transcript, including the fictional activity supplement. The TXT parser separates the final activities section. The coursework reader and the activity checker run independently. The latter returns source lines, missing fields and duplicate flags. The server checks the number, order, exact evidence and findings against the original before presenting AI results. A mismatch or unavailable model triggers a local checklist. Completeness checks cannot verify that participation occurred. The [SU-202 policy](policies/SU-202.txt) supplements the validated GPA baseline only for bundled fictional examples. The server checks dates and computes year spans. With qualifying evidence the policy agent receives the reported GPA, baseline, activity lines and year spans. The server independently verifies the one-band limit, cutoff and exact first qualifying line. A mismatch requires manual review. Short activities alone retain the baseline. Applicant names, intended majors and staff notes stay outside this step. Letter generation uses the officer’s decision only.
+
+
+### Coursework and activity alignment
+
+[SU-203](policies/SU-203.txt) lists fictional course and organization pairs by major. After academic and activity checks, the server selects the first matching pair. Undecided applicants qualify with any listed pair. An absent match leaves the existing outcome intact. The same GPA windows and one-level limit apply across SU-202 and SU-203. For example, Eden Wu’s Literature coursework and Debate Society participation qualify together for Political Science at 3.44, moving Waitlist to Admit.
+
+The agent receives the declared major, GPA, prior outcomes, cutoff eligibility and transcript lines for qualifying fictional cases. The verifier checks both citations and the resulting band. Disagreement requires manual review. Only staff can record a decision.
+
+
+### Course rigor
+
+[SU-204](policies/SU-204.txt) considers explicitly labeled AP (Advanced Placement), Honors and Dual Enrollment coursework equally. Two different subjects with B− or better can raise Deny to Waitlist at 2.65–2.99 or Waitlist to Admit at 3.15–3.49. The total increase across all policies is capped at one level. Missing labels carry no penalty. Reported GPA stays unchanged and Undecided students use the same rule.
+
+SQLite migration 7 applies [course labels](fixtures/levels.mjs) only to matching fictional records without a recorded decision. The alignment check ignores level prefixes when matching titles and preserves them in citations. The rigor reviewer receives labeled lines, GPA, prior recommendations and verified eligibility. The server validates the outcome and exact citations against the transcript. Disagreement requires manual review.
+
+### Teacher references
+
+SQLite migration 8 stores [fictional letters](fixtures/teachers.mjs) in a separate teacher_letters table keyed to the transcript. Open Taylor Chen to see two letters or Elliot James to see the optional empty state. Select the reference count to jump to the letters. Expand a highlighted excerpt to read the full text.
+
+The [reference reader](teachers.mjs) sends only sentences from the selected record to a separate agent call. It accepts a quote only when it matches a complete sentence in the corresponding letter. If the reader is unavailable or the quote fails verification, the officer sees the original text. A verified classroom example can support SU-205. Letters stay outside policy retrieval, missing-document requests and portal drafts. The public demo uses precomputed excerpts.
+
+### Student essays
+
+SQLite migration 9 seeds [fictional personal statements](fixtures/essays.mjs) separately from transcript text. Select **Essay findings** on Taylor Chen’s record for a summary, two quoted passages and a question for officer discussion. Expand the essay to see both passages in context. Elliot James demonstrates an absent essay.
+
+The [essay reader](essays.mjs) sends the prompt and essay sentences to an isolated agent call. It checks both excerpts against distinct sentences in the source. The officer should verify the AI summary and suggested question against the original. If the reader is unavailable or verification fails, the original remains readable. SU-205 can use the quoted action and reflection. Essays never trigger document requests or populate portal messages. Public reviews are precomputed.
+
+### Test scores and course history
+
+Migration 10 adds optional SAT totals and ACT composites to the directory. They appear in the dashboard and applicant header, outside the model inputs. The server checks scores under SU-205. A missing score displays as “Not submitted.” The [academic fixtures](fixtures/academics.mjs) add eight courses in Fall 2024 and Spring 2025 to each demo transcript. The reported GPA remains authoritative. Select the course count to reach the table and any course title to inspect its source.
+
+
+### Test-optional review
+
+[SU-205](policies/SU-205.txt) applies only to complete fictional examples. After the agent selects source passages, the server verifies them against the original documents. The rule counts up to three sources.
+
+- SAT of 1250 or ACT of 27 or higher counts once. Lower or absent scores are neutral.
+- A concrete classroom example selected from one or more letters counts once.
+- Distinct excerpts showing a student action and reflection count together as one source.
+
+Any two sources can raise the GPA recommendation one level within 0.35 of the next cutoff. All adjustments share a one-level maximum. Officers check whether each quote supports its label and independently record the decision. If a reader fails, inspect the original because the affected source cannot contribute automatically.
+
+SQLite migration 11 adds Casey Nguyen and Morgan Park. Both have a 3.28 GPA. Casey qualifies through a teacher reference and essay without test scores. Morgan qualifies through SAT and essay without a teacher letter. Neither example has a recorded decision.
+
+## Returned documents and officer notifications
+
+Migration 13 adds the SQLite rechecks table. The trusted portal adapter binds each return to an existing staff ID and an idempotency key. Within one transaction it archives prior documents, updates the current originals, increments the revision, reopens the application and enqueues work. A later submission supersedes unfinished earlier work. Finalized decisions reject submissions.
+
+The [worker](rechecks.mjs) checks SQLite every 1.5 seconds. A four-minute lease allows recovery after interruption. The model workflow has a three-minute timeout. Only a matching lease on the latest submission can persist the report. Model outages result in manual verification. Reports and archived documents are private and share the database retention and access restrictions. Changed documents are outside the exact fictional recommendation allowlist.
+
+The staff list includes the latest review state and timestamp. Active staff dashboards poll every five seconds and show the shared notification until acknowledged. The applicant portal reads only published updates. No applicant message, internal review completion or final decision is automated.
+
+### Resubmission summaries
+
+Schema version 14 stores the most recent initial staff review route and recommendation for each application. The portal transaction snapshots those fields alongside the prior source documents. Subsequent returns use the immediately preceding recheck, even if an intervening review was interrupted. Unknown outcomes stay unknown.
+
+The worker compares the previous text parsed locally with the agent’s checked results, then stores the differences in the staff report before notifying officers. No extra model request is needed. Older records can reconstruct document differences without inventing a recommendation. Officers verify PDF differences, custom requests and official status manually. The portal receives no internal findings. Only curated fictional examples have precomputed admissions proposals. Live resubmissions require officer adjudication.
+
+### Automatic follow-up after a return
+
+The recheck worker derives outstanding transcript items from the updated report. Only those labels and the resubmission flag go to the correspondence agent. Local code adds the applicant name, exact checklist and upload instructions. If the writer fails, staff receive a labeled template. Unreadable documents without specific findings, free-form requests and oversized lists need manual review.
+
+The draft is part of the private recheck result. It is never published by the worker. A newer submission, subsequent portal post or recorded decision supersedes it. Posting uses the existing staff approval and application revision checks. The public demo uses precomputed wording and tab-local posts.
+
+### Dashboard follow-up queues
+
+Schema 15 keeps the most recent manually generated follow-up draft per staff application, scoped to the submission sequence and portal post count. The editor reopens that version or the automatic recheck draft. Unposted editor changes are temporary. The directory returns a pending flag and broad gap categories from completed reviews. It excludes message text and individual course names. Open portal requests cover cases without structured findings. A recheck in progress appears in notifications until its results replace the previous review. The demo uses fictional fixtures and tab-local storage.

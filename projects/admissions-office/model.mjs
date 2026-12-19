@@ -14,7 +14,9 @@ export function createTranscriptProvider(env = process.env, send = fetch) {
   if (openai && !key) throw new Error('Set OFFICE_AI_API_KEY for OpenAI.');
   if (!model) throw new Error('Set OFFICE_AI_MODEL for this provider.');
   if (!openai && !base) throw new Error('Set OFFICE_AI_BASE_URL for chat.');
-  if (openai) return createOfficeAgents({key,model,send,store:env.OFFICE_POLICY_STORE_ID?.trim()});
+  if (openai) return createOfficeAgents({key,model,send,hostedId:env.OFFICE_HOSTED_AGENT_ID?.trim(),
+    tracing:env.OFFICE_TRACING==='metadata' && !['1','true'].includes(env.OPENAI_AGENTS_DISABLE_TRACING?.toLowerCase()),
+    store:env.OFFICE_POLICY_STORE_ID?.trim()});
   const endpoint = base.replace(/\/+$/, '') + (ollama ? '/api/chat' : '/chat/completions');
 
   async function generate({instructions, document, schema, name, maxTokens}, signal) {
@@ -53,6 +55,9 @@ export function combinedProvider(env = process.env) {
   if (kind === 'openai' && !key?.trim()) return {};
   return createTranscriptProvider({
     OFFICE_AI_PROVIDER:kind,
+    OFFICE_TRACING:env.OFFICE_TRACING,
+    OFFICE_HOSTED_AGENT_ID:env.OFFICE_HOSTED_AGENT_ID,
+    OPENAI_AGENTS_DISABLE_TRACING:env.OPENAI_AGENTS_DISABLE_TRACING,
     OFFICE_POLICY_STORE_ID:env.OFFICE_POLICY_STORE_ID,
     OFFICE_AI_MODEL:env.AI_MODEL?.trim() || (kind === 'openai' ? env.OPENAI_MODEL || 'gpt-6.3-astra' : undefined),
     OFFICE_AI_API_KEY:key,

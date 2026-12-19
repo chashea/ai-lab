@@ -6,7 +6,7 @@ AI Lab is a collection of Node.js applications that use language models for spec
 
 | Project | What you can do | Local app |
 | --- | --- | --- |
-| [Admissions Office](projects/admissions-office/) | Compare extracted courses with fictional transcripts, flag missing grades and draft follow-up emails for staff review. | [Open office](http://127.0.0.1:3000/office) |
+| [Admissions Office](projects/admissions-office/) | Compare extracted courses with fictional transcripts, flag missing grades and publish approved applicant portal updates. | [Open office](http://127.0.0.1:3000/office) |
 | [Practice Interview Coach](projects/interview-coach/) | Practice an answer for a target role, get a strength and a suggested improvement, then answer a follow-up question. | [Open coach](http://127.0.0.1:3000/coach) |
 
 ## Run locally
@@ -23,7 +23,7 @@ npm ci --prefix projects/admissions-office
 
 Run `npm start` from the repository root to start both projects.
 
-For an offline demo, run `AI_PROVIDER=offline npm start` and open [Admissions Office](http://127.0.0.1:3000/). The queue loads fictional transcripts from local SQLite. Select **Jordan Lee** at Birch County College and check the missing grade against the original transcript. Use fictional records only. See the [office guide](projects/admissions-office/README.md) for storage, staff access and optional live email.
+For an offline demo, run `AI_PROVIDER=offline npm start` and open [Admissions Office](http://127.0.0.1:3000/). The queue loads fictional transcripts from local SQLite. Select **Jordan Lee** at Birch County College and check the missing grade against the original transcript. Use fictional records only. See the [office guide](projects/admissions-office/README.md) for storage, staff access and portal integration.
 
 To try the coach, configure a model below, restart the server and open [Practice Interview Coach](http://127.0.0.1:3000/coach). Select **Load example**, then **Get feedback**.
 

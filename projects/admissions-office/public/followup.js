@@ -15,23 +15,17 @@ export function missingItems({ rows, gpa, text, mode }) {
   return [...suggestions];
 }
 
-export function validEmail(value) {
-  if (typeof value !== 'string' || value.length > 254 || /[\r\n]/.test(value)) return false;
-  return /^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(value);
-}
-
 export function draftFor(items, applicant, wording) {
   const intro = wording?.intro?.trim() || 'Thank you for submitting your transcript to Shea University. We couldn’t locate the following information in the copy we reviewed.';
-  let action = 'Please contact your school to arrange for an updated transcript to be sent to Admissions.';
+  let action = 'Please upload an updated transcript in your admissions portal.';
   if (wording?.nextStep === 'clarify' && items.length === 1 && items[0].startsWith('Cumulative GPA')) {
     action = 'Please check with your school about whether it reports cumulative GPA.';
   }
   if (wording?.nextStep === 'official' && items.includes('An official copy of your transcript')) {
-    action = 'Please ask your school to send an official transcript with the requested information directly to Admissions.';
+    action = 'Please request an official transcript from your school and upload it through your admissions portal.';
   }
   if (!items.length) throw new Error('Confirm at least one missing item.');
   return {
-    to:applicant?.email || '',
     subject:'Shea University — transcript follow-up',
     body:`Hello${applicant?.name ? ' ' + applicant.name : ''},
 
@@ -39,7 +33,7 @@ ${intro}
 
 ${items.map(item => '• ' + item).join('\n')}
 
-${action} If the information is already on your transcript or your school doesn’t report it, please let us know so we can check your file. Please don’t email academic records or sensitive information.
+${action} If the information is already on your transcript or your school doesn’t report it, please let us know so we can check your file. Use the portal for any additional documents.
 
 Thank you,
 Office of Admissions
@@ -47,8 +41,8 @@ Shea University`,
   };
 }
 
-export function approvedDraft({to,subject,body},approved) {
-  return approved === true && validEmail(to) && typeof subject === 'string' &&
+export function approvedDraft({subject,body},approved) {
+  return approved === true && typeof subject === 'string' &&
     subject.length <= 160 && !!subject.trim() && !/[\r\n]/.test(subject) &&
     typeof body === 'string' && body.length <= 6000 && !!body.trim();
 }
@@ -75,7 +69,7 @@ export function decisionLetter(outcome,applicant,wording) {
   if (!Object.hasOwn(letters,outcome)) throw Error('Unknown final decision.');
   const {statement,closing,label} = letters[outcome];
   return {
-    to:applicant.email,subject:'Your Fall 2027 application to Shea University',label,
+    subject:'Your Fall 2027 application to Shea University',label,
     body:[`Dear ${applicant.name},`, 'Thank you for applying to Shea University.',statement,
       wording?.closing || closing,'Sincerely,\nOffice of Admissions\nShea University'].join('\n\n'),
   };
@@ -86,4 +80,21 @@ export function matchesDecision(outcome,body) {
   const lines = body.split(/\r?\n/);
   return Object.entries(letters).every(([key,{statement}])=>
     key===outcome ? lines.includes(statement) : !body.includes(statement));
+}
+
+// Build the list locally. The writer supplies wording only, never the recipient or findings.
+export function returnItems(report) {
+  const items=missingItems(report);
+  return items.length<=100 && items.join('\n').length<=4500 &&
+    items.every(item=>!/[\r\n]/.test(item)) ? items : [];
+}
+
+export function returnDraft(items,applicant,historyCount,wording,mode) {
+  if (!items.length) return null;
+  const intro=wording?.intro?.trim().replace(/; please/g,'. Please').replace(/:$/,'.') ||
+    'Thank you for updating your application. We still need the following information to continue reviewing your file.';
+  const nextStep=items.includes('An official copy of your transcript') ? 'official' : wording?.nextStep;
+  const draft=draftFor(items,applicant,{intro,nextStep});
+  return {...draft,subject:'Shea University — remaining transcript items',historyCount,
+    mode:wording ? mode : 'Local template'};
 }

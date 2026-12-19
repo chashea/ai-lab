@@ -10,22 +10,32 @@
 <body>
 <header><nav><strong>Shea University</strong><div id="views"><button id="overview" aria-pressed="true">Dashboard</button><button id="review" aria-pressed="false">Transcript review</button></div><button id="reload">↻ Refresh queue</button></nav></header>
 <div class="hero"><div><small>ADMISSIONS OFFICE &nbsp; / &nbsp; FALL 2027</small>
-<h1>Admissions dashboard</h1><p id="subtitle">Track application reviews, final decisions and decision emails.</p></div></div>
+<h1>Admissions dashboard</h1><p id="subtitle">Track application reviews, final decisions and portal updates.</p></div></div>
 <div id="context"><p class="note" id="scope"></p><p class="note" id="synced" role="status"></p>
 <button id="login">Staff sign in ↗</button>
 </div>
+<div id="alerts" aria-live="polite" aria-label="Document review notifications"></div>
 <main id="dashboard">
 <p id="dashboard-status" role="status">Loading applicant records…</p>
 <div id="stats" aria-label="Application totals"></div>
+<section id="followups" aria-labelledby="followup-title">
+<h2 id="followup-title">Document follow-ups</h2>
+<div class="followup-columns">
+<div><h3>Needs approval <span id="approval-total">0</span></h3>
+<ul id="approvals" aria-label="Follow-up messages awaiting approval"></ul></div>
+<div><h3>Missing documents <span id="missing-total">0</span></h3>
+<ul id="missing-docs" aria-label="Applicants with outstanding document requests"></ul></div>
+</div>
+</section>
 <section id="directory">
-<div id="delivery"><b>Decision emails</b><div id="delivery-counts"></div></div>
-<div class="bar"><h2 id="listing">All applicants</h2><input type="search" id="lookup" aria-label="Search applicants or schools" placeholder="Search name or school"></div>
+<div id="delivery"><b>Applicant portal</b><div id="delivery-counts"></div></div>
+<div class="bar"><h2 id="listing">All applicants</h2><input type="search" id="lookup" aria-label="Search applicants, schools or majors" placeholder="Search name, school or major"></div>
 <div class="scroll"><table aria-labelledby="listing">
-<thead><tr><th>Applicant</th><th>Review status</th><th>Final decision</th><th>Decision email</th></tr></thead>
+<thead><tr><th>Applicant</th><th>Intended major</th><th>Test scores</th><th>Review status</th><th>Final decision</th><th>Portal status</th></tr></thead>
 <tbody id="applicants"></tbody>
 </table></div>
 <p id="no-results" role="status" hidden>No matching applicants. <button id="reset-filters">Clear filters</button></p>
-<p class="note" id="legend">Select an applicant to open their transcript. Sent means Resend accepted the email. Simulated messages stay in this tab.</p>
+<p class="note" id="legend">Select an applicant to open their transcript. Only approved updates appear in the applicant portal.</p>
 </section>
 </main>
 <main id="workspace" hidden>
@@ -37,9 +47,36 @@
 <p id="notice" role="status">Loading submissions…</p>
 <div id="report" hidden>
 <div class="bar"><h2 id="school"></h2><span id="mode"></span></div>
-<p class="note" id="summary"></p>
-<div id="route"><small>OFFICER SUMMARY</small><div id="recommendation" hidden><h3 id="proposed"></h3><p id="basis"></p></div><b id="suggestion"></b><p id="officer-summary"></p><p class="note" id="route-help"></p></div>
-<div class="date"><b id="heading"></b><ul id="checks"></ul><button id="draft">Draft applicant email ↗</button></div>
+<p id="major"></p><div id="test-scores" aria-label="Reported test scores"></div><p class="note" id="summary"></p>
+<div id="portal-box">
+<div class="bar"><h3>Applicant portal</h3><button id="compose">Post status update</button></div>
+<p id="portal-state"></p>
+<button hidden id="partial">Simulate grade only</button>
+<button hidden id="resubmit">Simulate corrected transcript</button>
+<p hidden id="reviewed-docs"></p><div id="history"></div>
+</div>
+<section hidden id="comparison" aria-label="Resubmission summary"></section>
+<div id="return-draft" hidden>
+<strong>Follow-up ready for review</strong>
+<p>Check the remaining items against your request. This draft is private until you approve and post it.</p>
+<button id="review-return" class="primary">Review follow-up draft</button>
+</div>
+<div id="route"><small>OFFICER SUMMARY</small><div id="recommendation" hidden><h3 id="proposed"></h3><p id="basis"></p><div id="impact"></div></div><b id="suggestion"></b><p id="officer-summary"></p><p class="note" id="route-help"></p></div>
+<section id="student-essay" tabindex="-1" aria-labelledby="essay-heading">
+<h3 id="essay-heading">Student essay</h3>
+<div id="essay-review"></div>
+</section>
+<div id="teacher-references" tabindex="-1">
+<h3>Teacher references</h3>
+<p class="note" id="teacher-note"></p>
+<div id="teacher-list"></div>
+</div>
+<div id="activities" hidden>
+<h3>Extracurricular activities</h3>
+<p class="note">Reported on the transcript for staff review. Select an activity to see its source. SU-202 considers sustained participation for fictional recommendations.</p>
+<div id="activity-list"></div>
+</div>
+<div class="date"><b id="heading"></b><ul id="checks"></ul><button id="draft">Request documents ↗</button></div>
 <div id="policies">
 <h3>Shea policy references</h3>
 <p class="note" id="policy-status"></p>
@@ -50,8 +87,8 @@
 <div id="second-details"></div>
 <div id="pending-actions" hidden><button id="respond">Record feedback</button><button id="cancel-request">Cancel request</button></div>
 </div>
-<div id="history"></div>
-<div class="bar"><h3>Course record</h3><button id="source">Show original</button></div>
+
+<div class="bar"><h3 id="course-record" tabindex="-1">Course record</h3><button id="source">Show original</button></div>
 <pre hidden id="original"></pre>
 <div class="scroll"><table><thead><tr><th>Term</th><th>Course</th><th>Grade</th><th>Credits</th></tr></thead><tbody></tbody></table></div>
 <p class="note">Select a course to see its source excerpt. Verify all entries before closing a review. These checks do not determine admission.</p>
@@ -59,7 +96,7 @@
 <div id="decision-panel">
 <h3>Final admissions decision</h3>
 <p class="note" id="decision-help"></p>
-<button id="decision-draft" hidden>Draft decision email ↗</button>
+<button id="decision-draft" hidden>Draft decision message ↗</button>
 <form id="decision-form" hidden>
 <label>Staff decision<select id="outcome" required>
 <option value="">Choose an outcome</option><option>Admit</option><option>Waitlist</option><option>Deny</option>
@@ -77,9 +114,9 @@
 <dialog><h2>Staff sign in</h2><p>Enter the office key configured on this server.</p>
 <form><input type="password" autocomplete="off" aria-label="Office key" required><button>Enter</button></form>
 <button id="cancel">Cancel</button></dialog>
-<dialog id="mail" aria-labelledby="email-title">
-<div class="bar"><h2 id="email-title">Applicant follow-up</h2><button id="dismiss">Close ×</button></div>
-<p id="record-name"></p>
+<dialog id="composer" aria-labelledby="post-title">
+<div class="bar"><h2 id="post-title">Applicant follow-up</h2><button id="dismiss">Close ×</button></div>
+<p id="record-name"></p><p id="post-status"></p>
 <p class="note" id="letter-info" role="status" hidden></p>
 <div id="pick">
 <h3>Confirm missing information</h3>
@@ -87,17 +124,16 @@
 <div id="items"></div>
 <label>Other missing information<input id="other" maxlength="180" placeholder="e.g. Spring 2026 course list"></label>
 <p class="note" id="draft-info" role="status"></p>
-<button class="primary" id="generate" disabled>Draft email</button>
+<button class="primary" id="generate" disabled>Draft message</button>
 </div>
 <div id="edit" hidden>
 <button id="back">← Change items</button>
-<p class="note"><strong id="draft-mode"></strong> Verify the applicant’s address and review the greeting and message before approving. Changes stay here until you close this window.</p>
-<label>To<input type="email" id="recipient" placeholder="applicant@example.edu" required autocomplete="off"></label>
-<label>Subject<input id="subject" required maxlength="160"></label>
+<p class="note"><strong id="draft-mode"></strong> Review the complete message before posting to this application.</p>
+<label>Message title<input id="subject" required maxlength="160"></label>
 <label>Message<textarea id="message" required maxlength="6000" rows="12"></textarea></label>
-<label class="confirm"><input id="approved" type="checkbox">I verified the recipient and reviewed the entire message.</label>
-<button class="primary" id="handoff" disabled>Simulate send</button>
-<p class="note" id="mail-status" role="status">Simulation only. No email will leave the portal.</p>
+<label class="confirm"><input id="approved" type="checkbox">I approve this status and message for the applicant portal.</label>
+<button class="primary" id="handoff" disabled>Post to portal</button>
+<p class="note" id="post-feedback" role="status">Review the update before posting.</p>
 </div>
 </dialog>
 <dialog id="review-dialog" aria-labelledby="review-heading">

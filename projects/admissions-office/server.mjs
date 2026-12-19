@@ -1,3 +1,6 @@
+import {randomUUID} from 'node:crypto';
+import {azureHandler,storage as cloudStorage,managedToken} from './azure/storage.mjs';
+import {startRechecks} from './rechecks.mjs';
 import { parseEnv } from 'node:util';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -12,6 +15,8 @@ const staticFiles = new Map([
   ['/followup.js', ['public/followup.js', 'text/javascript; charset=utf-8']],
   ['/second-review.js', ['public/second-review.js', 'text/javascript; charset=utf-8']],
   ['/dashboard.js', ['public/dashboard.js', 'text/javascript; charset=utf-8']],
+  ['/changes.js', ['public/changes.js', 'text/javascript; charset=utf-8']],
+  ['/corrected.js', ['public/corrected.js', 'text/javascript; charset=utf-8']],
   ['/office.js', ['public/office.js', 'text/javascript; charset=utf-8']],
   ['/office.css', ['public/office.css', 'text/css; charset=utf-8']],
   ['/campus.svg', ['public/campus.svg', 'image/svg+xml']],
@@ -53,19 +58,35 @@ function sendJson(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
+export function authorizedOwner(headers,owner) {
+  return Boolean(owner && headers['x-ms-client-principal-id']?.toLowerCase()===owner.toLowerCase() &&
+    (headers['x-ms-client-principal-idp'] ?? 'aad').toLowerCase()==='aad');
+}
+
 export function createOfficeHandler({
-  provider = createTranscriptProvider(), storageDir = storage, staffKey = process.env.OFFICE_KEY, deliver,
+  azure,
+  provider = createTranscriptProvider(), storageDir = storage, staffKey = process.env.OFFICE_KEY,
 } = {}) {
-  const files = vault(storageDir);
-  const handleOffice = office(files,staffKey,deliver,provider.draft,provider.search,provider.draftDecision);
+  const files = azure ? null : vault(storageDir);
+  const stopRechecks=azure ? null : startRechecks(files,provider);
+  if (azure) staffKey=randomUUID();
+  const makeHandler=store=>office(store,staffKey,provider.draft,provider.search,provider.draftDecision,provider.checkActivities,provider.advise,provider.engine);
+  const handleOffice=azure ? azureHandler(azure.db,makeHandler,provider) : makeHandler(files);
   async function handle(request,response) {
+    if (azure) {
+      response.setHeader('Cache-Control','private, no-store');
+      if(!authorizedOwner(request.headers,azure.owner))return sendJson(response,403,{error:'Owner access required.'});
+      if(request.method==='POST' && (request.headers.origin!==azure.origin ||
+          !/^application\/json(?:;|$)/i.test(request.headers['content-type']||'')))
+        return sendJson(response,403,{error:'Use the private office dashboard.'});
+    }
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
     response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     const pathname = request.url.split('?')[0];
     const isOffice = pathname === '/api/office';
     if (pathname === '/health' && request.method === 'GET') {
-      return sendJson(response,200,{status:'ok',service:'admissions-office',agents:Boolean(provider.engine),policySearch:Boolean(provider.search)});
+      return sendJson(response,200,{status:'ok',service:'admissions-office',agents:Boolean(provider.engine),engine:provider.engine,tracing:provider.tracing ? 'metadata' : 'off',policySearch:Boolean(provider.search)});
     }
     if (pathname === '/' || pathname === '/admissions') {
       response.writeHead(302,{Location:'/office'});
@@ -96,7 +117,7 @@ export function createOfficeHandler({
     });
     try {
       const body = await readJson(request,{limit:40000,subject:'admissions'});
-      const [status,data] = await handleOffice(body,request.headers,provider.generate,controller.signal);
+      const [status,data] = await handleOffice(body,azure ? {'x-office-key':staffKey} : request.headers,provider.generate,controller.signal);
       if (body?.action === 'review' && data.mode === 'AI' && provider.model) {
         data.model = provider.model;
         data.engine = provider.engine;
@@ -108,7 +129,7 @@ export function createOfficeHandler({
       return sendJson(response,502,{error:'The office request was interrupted. Check the record before retrying.'});
     }
   }
-  return {handle,close:files.close};
+  return {handle,close:()=>{stopRechecks?.();files?.close();}};
 }
 
 export function createApp(options) {
@@ -137,7 +158,25 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (error.code !== 'ENOENT') throw error;
     }
   }
-  const server = createApp({provider:createTranscriptProvider(config)});
+  let azure;
+  if (config.SHEA_STORAGE || config.CONTAINER_APP_NAME) {
+    if(!config.SHEA_STORAGE || !config.SHEA_OWNER || !config.SHEA_ORIGIN || !config.OFFICE_HOSTED_AGENT_ID ||
+       !config.OFFICE_AI_API_KEY || !config.OFFICE_POLICY_STORE_ID) throw Error('Incomplete cloud configuration');
+    azure={db:cloudStorage(config.SHEA_STORAGE,managedToken(config)),owner:config.SHEA_OWNER,origin:config.SHEA_ORIGIN};
+  }
+  const server = createApp({provider:createTranscriptProvider(config),azure});
+  if (azure) {
+    // Read-only deployment check, no model calls or record changes.
+    void (async()=>{
+      const rows=await azure.db.list();
+      const {row,etag}=await azure.db.get('sample-2');
+      const blob=await azure.db.blob(row.blob);
+      const {default:OpenAI}=await import('openai');
+      const client=new OpenAI({apiKey:config.OFFICE_AI_API_KEY,maxRetries:0,timeout:15000});
+      const agent=await client.beta.agents.retrieve(config.OFFICE_HOSTED_AGENT_ID);
+      console.log('Azure office verified',rows.length,'records',Boolean(blob.length && etag),'storage',agent.id===config.OFFICE_HOSTED_AGENT_ID,'hosted agent');
+    })().catch(e=>console.warn('Azure dependency check failed',Number(e.status)||0));
+  }
   server.listen(port,host,() => {
     console.log(`Admissions Office: http://${host}:${server.address().port}/office`);
   });

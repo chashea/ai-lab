@@ -6,7 +6,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from './server.mjs';
-import { resend } from './mail.mjs';
 import { vault } from './transcripts.mjs';
 import { office } from './office.mjs';
 
@@ -45,13 +44,10 @@ test('drafts include only confirmed gaps and keep grade values out of messages',
   assert.throws(() => draftFor([]));
 });
 
-test('sending requires an approved draft, a single address and safe fields', () => {
-  const draft = {to:'applicant@example.org',subject:'Shea University',body:'Please check A & B.\nThank you.'};
+test('portal messages require explicit approval, a valid title and a body',()=>{
+  const draft={subject:'Your application',body:'Under review'};
   assert.equal(approvedDraft(draft,false),false);
-  for (const to of ['', 'a@a.org,b@b.org','x@y.org?bcc=a@b.org','x@y.org\r\nCc:other@example.com']) {
-    assert.equal(approvedDraft({...draft,to},true),false);
-  }
-  assert.equal(approvedDraft({...draft,subject:'Title\nBcc: example'},true),false);
+  assert.equal(approvedDraft({...draft,subject:'Title\nOther'},true),false);
   assert.equal(approvedDraft({...draft,body:' '},true),false);
   assert.equal(approvedDraft(draft,true),true);
 });
@@ -63,7 +59,7 @@ const signal = new AbortController().signal;
 test('queue reads SQLite metadata, isolates staff and fetches only the selected transcript', async t => {
   const dir = await mkdtemp(join(tmpdir(),'office-'));
   let calls = 0;
-  const server = createApp({storageDir:dir,staffKey,provider:{generate:async () => { calls++; throw Error(); }},deliver:null});
+  const server = createApp({storageDir:dir,staffKey,provider:{generate:async () => { calls++; throw Error(); }}});
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async () => { server.close(); await rm(dir,{recursive:true,force:true}); });
@@ -78,7 +74,7 @@ test('queue reads SQLite metadata, isolates staff and fetches only the selected 
   for (const action of ['upload','delete']) assert.equal((await post({action,id:'staff-sample-1'},staff)).status,400);
   const list = async headers => (await (await post({action:'list'},headers)).json()).records;
   assert.equal((await post({action:'list'},{'x-office-key':'bad'})).status,403);
-  assert.equal((await list()).length,24);
+  assert.equal((await list()).length,26);
   assert.equal((await list(staff)).length,5);
   const db = new DatabaseSync(join(dir,'office.sqlite'));
   db.prepare(`INSERT INTO transcripts(id,applicant_name,email,school,type,content)
@@ -89,57 +85,45 @@ test('queue reads SQLite metadata, isolates staff and fetches only the selected 
   assert.equal(inbox.find(r=>r.id==='new').name,'Jamie King');
   assert.doesNotMatch(JSON.stringify(inbox),/Physics|@|content|data/);
   assert.equal(calls,0);
-  assert.equal((await list()).length,24);
+  assert.equal((await list()).length,26);
   assert.equal((await post({action:'review',id:'new'})).status,404);
   assert.equal((await post({action:'review',id:'sample-1'},staff)).status,404);
   assert.equal((await post({action:'review',id:"' OR 1=1"},staff)).status,404);
   const report = await (await post({action:'review',id:'new'},staff)).json();
   assert.equal(calls,1);
   assert.equal(report.rows[0].course,'Physics');
-  assert.equal(report.applicant.email,'jamie@example.org');
+  assert.deepEqual(report.applicant,{name:'Jamie King'});
 });
 
-test('approved Resend sends track acceptance across restarts, reject duplicates and handle failures', async t => {
-  const dir = await mkdtemp(join(tmpdir(),'mail-'));
-  let files = vault(dir);
-  t.after(async () => {files.close();await rm(dir,{recursive:true,force:true});});
-  let calls = 0;
-  const deliver = resend({RESEND_API_KEY:'mock',RESEND_FROM:'staff@example.org'},async (url,opts) => {
-    calls++;
-    assert.equal(url,'https://api.resend.com/emails');
-    assert.match(opts.headers['Idempotency-Key'],/^shea\//);
-    const payload = JSON.parse(opts.body);
-    assert.deepEqual(payload.to,[applicant.email]);
-    assert.equal(payload.text,'Approved content');
-    if (payload.subject==='Rejected') return new Response(null,{status:422});
-    if (payload.subject==='Timeout') throw new Error('timeout');
-    return Response.json({id:'example-id'});
-  });
-  let handle = office(files,staffKey,deliver);
-  const run = async body => handle(body,staff,null,signal);
-  const [record] = files.list(true);
-  const applicant = files.applicant(record.id,true);
-  const draft = {action:'send',id:record.id,to:applicant.email,subject:'Follow up',body:'Approved content',approved:true};
+test('portal intake and approved posts persist across restarts without leaking staff notes',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'portal-'));
+  let files=vault(dir);
+  t.after(async()=>{files.close();await rm(dir,{recursive:true,force:true});});
+  const id='portal-001';
+  const submission={id,name:'Jay Li',school:'West Valley',intendedMajor:'English',content:Buffer.from('Fall 2026\nEnglish | A | 1 credit')};
+  assert.equal(files.submitApplication(submission).status,'Application received');
+  assert.throws(()=>files.submitApplication(submission));
+  const run=body=>office(files,staffKey)(body,staff,null,signal);
+  const draft={action:'publish',kind:'update',id,revision:0,approved:true,subject:'Update',body:'We are reviewing your file.'};
   assert.equal((await run({...draft,approved:false}))[0],400);
-  assert.equal(calls,0);
-  const [,sent] = await run(draft);
-  assert.equal(sent.history[0].providerId,'example-id');
-  assert.ok(Date.parse(sent.history[0].sentAt));
+  assert.equal((await run({...draft,action:'send'}))[0],400);
+  assert.equal((await run({...draft,kind:'decision'}))[0],409);
+  assert.equal((await run({...draft,kind:'submit'}))[0],400);
+  assert.equal(files.portalApplication(id).messages.length,0);
+  assert.equal((await run(draft))[0],200);
+  assert.equal((await run(draft))[0],409);
+  assert.equal(files.portalApplication(id).status,'Under review');
   files.close();
-  files = vault(dir);
-  handle = office(files,staffKey,deliver);
-  assert.equal((await run(draft))[1].duplicate,true);
-  assert.equal(calls,1);
-  assert.equal((await run({action:'list'}))[1].records[0].lastMail,sent.history[0].sentAt);
-  for (const [subject,state] of [['Rejected','failed'],['Timeout','unknown']]) {
-    const [,result] = await run({...draft,subject});
-    assert.equal(result.history[0].state,state);
-    assert.equal(result.history[0].sentAt,undefined);
-  }
-  const [,report] = await run({action:'review',id:record.id});
-  assert.equal(report.history.length,3);
-  assert.ok(!JSON.stringify(report.history).includes(draft.body));
-  assert.equal(files.list(true).length,5);
+  files=vault(dir);
+  assert.equal((await run({...draft,kind:'followup',revision:1,body:'Upload your transcript.'}))[0],200);
+  const view=files.portalApplication(id);
+  assert.equal(view.status,'Action required');
+  assert.equal(view.messages.length,2);
+  assert.equal(view.messages[1].body,draft.body);
+  assert.ok(Date.parse(view.posted_at));
+  assert.equal(files.portalApplication('sample-1'),undefined);
+  assert.equal(files.list(false).some(r=>r.id===id),false);
+  assert.doesNotMatch(JSON.stringify(view),/reviewer|feedback|reason|content|staff/);
 });
 
 test('optional second review protects pending work and rejects stale changes', async t => {
@@ -212,14 +196,10 @@ test('final outcome requires a completed review, staff confirmation and current 
   assert.deepEqual(files.history(id),[]);
 });
 
-test('only a confirmed staff decision drives the letter and separate approval authorizes one send',async t=>{
+test('only a confirmed staff decision drives the letter and separate approval authorizes one portal release',async t=>{
   const files = vault(':memory:');
   t.after(files.close);
-  const sent = [];
-  const handle = office(files,staffKey,async message=>{
-    sent.push(message);
-    return {state:'sent',sentAt:new Date().toISOString()};
-  });
+  const handle=office(files,staffKey);
   const run = body=>handle(body,staff,null,signal);
   for (const [index,outcome] of ['Admit','Waitlist','Deny'].entries()) {
     const {id} = files.list(true)[index];
@@ -232,14 +212,43 @@ test('only a confirmed staff decision drives the letter and separate approval au
     assert.equal(letter.outcome,outcome);
     assert.match(letter.body,[/Congratulations!/,/waitlist/,/unable to offer/][index]);
     assert.doesNotMatch(letter.body,/Private rationale|Pat|GPA/);
-    const send = {...letter,action:'send',id,kind:'decision',approved:true,revision:record.revision};
+    const send = {...letter,action:'publish',id,kind:'decision',approved:true,revision:record.revision};
     for (const edit of [{approved:false},{revision:0},{to:'other@example.org'},{body:'Wrong outcome'},{kind:'followup'}]) {
       assert.ok((await run({...send,...edit}))[0]>=400);
     }
-    assert.equal(sent.length,index);
+    assert.equal(files.portalApplication(id).status,'Application received');
     assert.equal((await run(send,{}))[1].history[0].outcome,outcome);
-    assert.equal((await run({...send,subject:'Revised'}))[1].duplicate,true);
-    assert.equal(sent.length,index+1);
+    assert.equal((await run({...send,subject:'Revised'}))[0],409);
+    assert.equal(files.portalApplication(id).messages.length,1);
+    assert.doesNotMatch(JSON.stringify(files.portalApplication(id)),/Private rationale|Pat/);
     assert.equal((await handle(send,{},null,signal))[0],403);
   }
+});
+
+test('activity evidence is visible to staff and excluded from academic extraction and drafts',async t=>{
+  const files = vault(':memory:');
+  t.after(files.close);
+  let count = 0;
+  for (const staff of [false,true]) {
+    for (const {id} of files.list(staff)) {
+      const doc = files.load(id,staff);
+      assert.ok(doc.fictional);
+      let modelText;
+      const report = await review(doc,async ({document})=>{
+        modelText = Buffer.from(document.data,'base64').toString();
+        return null;
+      },signal);
+      assert.ok(report.activities.length);
+      assert.equal(modelText,report.text.split('Extracurricular activities')[0].trimEnd());
+      const original = await review({...doc,data:Buffer.from(modelText).toString('base64')},null,signal);
+      for (const key of ['rows','checks','gpa']) assert.deepEqual(report[key],original[key]);
+      assert.deepEqual(missingItems(report),missingItems(original));
+      for (const a of report.activities) {
+        assert.ok(a.organization && a.role && a.dates && a.description);
+        assert.ok(report.text.includes(a.evidence));
+      }
+      if (!staff) count+=report.activities.length;
+    }
+  }
+  assert.equal(count,31);
 });

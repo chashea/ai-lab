@@ -43,11 +43,11 @@ function sendJson(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
-export function createApp({ requestResponse, provider, officeProvider, storageDir = '.admissions-data', staffKey, deliver } = {}) {
+export function createApp({ requestResponse, provider, officeProvider, storageDir = '.admissions-data', staffKey } = {}) {
   const injected = provider ?? (requestResponse ? responsesProvider(requestResponse) : undefined);
   const {generate} = injected ?? createProvider();
   const admissions = createOfficeHandler({
-    provider: officeProvider ?? injected ?? combinedProvider(), storageDir, staffKey, deliver,
+    provider: officeProvider ?? injected ?? combinedProvider(), storageDir, staffKey,
   });
   const server = createServer(async (request, response) => {
     const pathname = request.url.split('?')[0];

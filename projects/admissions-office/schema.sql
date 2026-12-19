@@ -12,12 +12,3 @@ CREATE TABLE transcripts (
   second_review TEXT CHECK(json_valid(second_review))
 ) STRICT;
 CREATE INDEX inbox ON transcripts(scope,received_at DESC,id);
-CREATE TABLE mail_events (
-  transcript_id TEXT NOT NULL REFERENCES transcripts(id) ON DELETE CASCADE,
-  message_id TEXT NOT NULL,
-  attempted_at TEXT NOT NULL,
-  event TEXT NOT NULL CHECK(json_valid(event)),
-  PRIMARY KEY(transcript_id,message_id,attempted_at)
-) STRICT;
-CREATE INDEX history ON mail_events(transcript_id,attempted_at DESC);
--- Migration from version 1 is applied by initialize() in transcripts.mjs.

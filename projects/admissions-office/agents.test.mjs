@@ -16,7 +16,7 @@ function scenario(t,outputs) {
   });
   const files = vault(':memory:');
   t.after(files.close);
-  const handle = office(files,undefined,null,provider.draft);
+  const handle = office(files,undefined,provider.draft);
   const run = body => handle({id:'sample-2',...body},{},provider.generate,new AbortController().signal);
   return {requests,run,provider};
 }
@@ -33,7 +33,7 @@ test('separate SDK runs isolate documents, contact details and approved draft it
   assert.equal(requests.length,1);
   const [,draft] = await run({action:'draft',items});
   assert.equal(draft.mode,'OpenAI Agents SDK');
-  assert.equal(draft.to,report.applicant.email);
+  assert.ok(!('to' in draft));
   assert.ok(draft.body.includes(intro) && draft.body.includes(items[0]));
   assert.equal(requests.length,2);
   for (const req of requests) {
@@ -45,7 +45,7 @@ test('separate SDK runs isolate documents, contact details and approved draft it
   }
   assert.match(JSON.stringify(requests[1].input),/Public Speaking/);
   assert.doesNotMatch(JSON.stringify(requests[1].input),/Birch|Statistics|3.40/);
-  assert.equal((await run({action:'send',approved:true,...draft}))[0],403);
+  assert.equal((await run({action:'publish',approved:true,...draft}))[0],403);
 });
 
 test('SDK guardrails reject invented evidence and unsafe draft wording, with labeled fallbacks',async t => {
@@ -83,7 +83,7 @@ test('policy search isolates contacts, verifies sources and grounds reader citat
       content:[{type:'output_text',text:JSON.stringify({rows:[row],gpa:'Cumulative GPA: 3.40',policyIds:['SU-101','SU-104']})}],
     }]});
   });
-  const handle = office(files,undefined,null,provider.draft,provider.search);
+  const handle = office(files,undefined,provider.draft,provider.search);
   const run = action=>handle({action,id:'sample-2'},{},provider.generate,new AbortController().signal);
   await run('list');
   assert.equal(calls.length,0);
@@ -102,7 +102,7 @@ test('policy search isolates contacts, verifies sources and grounds reader citat
 test('search outage leaves original checks available without claiming citations',async t=>{
   const files = vault(':memory:');
   t.after(files.close);
-  const handle = office(files,undefined,null,null,async()=>{throw Error('offline');});
+  const handle = office(files,undefined,null,async()=>{throw Error('offline');});
   const [,report] = await handle({action:'review',id:'sample-2'},{},null,new AbortController().signal);
   assert.equal(report.policyStatus,'unavailable');
   assert.deepEqual(report.references,[]);
@@ -112,11 +112,11 @@ test('search outage leaves original checks available without claiming citations'
 test('policy routes are advisory and blocked when evidence or retrieval is incomplete',async t=>{
   const files = vault(':memory:');
   t.after(files.close);
-  const handle = office(files,undefined,null,null,async()=>policies);
+  const handle = office(files,undefined,null,async()=>policies);
+  const [,original]=await handle({action:'review',id:'sample-2'},{},null,new AbortController().signal);
   const run = async route=>{
     const [,report] = await handle({action:'review',id:'sample-2'},{},async()=>JSON.stringify({
-      rows:[{...row,course:'Statistics',grade:'A',evidence:'Statistics | A | 3 credits'},
-        {...row,course:'Art History',grade:'B+',evidence:'Art History | B+ | 3 credits'},row],
+      rows:original.rows,
       gpa:'Cumulative GPA: 3.40',route,focusEvidence:'Invented line',policyIds:['SU-101','SU-103'],
     }),new AbortController().signal);
     if (route==='followUp') {
@@ -135,13 +135,13 @@ test('decision correspondence gets only the outcome and falls back on contradict
   const files = vault(':memory:');
   t.after(files.close);
   const {provider,requests} = scenario(t,[{closing:'We appreciate your patience.'},{closing:'Congratulations on joining us!'}]);
-  const handle = office(files,undefined,null,null,null,provider.draftDecision);
+  const handle = office(files,undefined,null,null,provider.draftDecision);
   const draft = demoOutcome=>handle({action:'decisionDraft',id:'sample-2',demoOutcome},{},null,new AbortController().signal);
   const [,waitlist] = await draft('Waitlist');
   assert.equal(waitlist.mode,'OpenAI Agents SDK');
   assert.match(waitlist.body,/We appreciate your patience/);
   assert.match(waitlist.body,/Dear Jordan Lee/);
-  assert.equal(waitlist.to,'jordan.lee@example.org');
+  assert.ok(!('to' in waitlist));
   const [,denial] = await draft('Deny');
   assert.equal(denial.mode,'Local template');
   assert.doesNotMatch(denial.body,/Congratulations/);
@@ -151,4 +151,24 @@ test('decision correspondence gets only the outcome and falls back on contradict
     assert.equal(req.store,false);
     assert.doesNotMatch(JSON.stringify(req.input),/Jordan|Birch|@|3\.40|Public Speaking/);
   }
+});
+
+test('the SDK checks stored activity lines separately and rejects invented evidence',async t=>{
+  const files = vault(':memory:');
+  t.after(files.close);
+  const {splitTranscript,checkActivities} = await import('./activities.mjs');
+  const doc = files.load('sample-2',false);
+  const {activities} = splitTranscript(Buffer.from(doc.data,'base64').toString());
+  const entries = activities.map(({evidence})=>({evidence,missing:[],repeated:false}));
+  const {provider,requests} = scenario(t,[{entries},{entries:[{...entries[0],evidence:'Invented'},entries[1]]}]);
+  const handle = office(files,undefined,null,null,null,provider.checkActivities);
+  const run = async()=> (await handle({action:'review',id:'sample-2'},{},null,new AbortController().signal))[1];
+  const report = await run();
+  assert.equal(report.activityCheck.mode,'OpenAI');
+  assert.match(JSON.stringify(requests[0].input),/Campus Radio/);
+  assert.doesNotMatch(JSON.stringify(requests[0].input),/Jordan Lee|example.org|Art History|3.40/);
+  assert.equal((await run()).activityCheck.mode,'Local checklist');
+  const partial = splitTranscript('Extracurricular activities\nChoir | | 2026 | Performed\nChoir | | 2026 | Performed');
+  const local = await checkActivities(partial.activities);
+  assert.deepEqual(local.entries[1],{missing:['role'],repeated:true});
 });
